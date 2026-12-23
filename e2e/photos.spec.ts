@@ -133,7 +133,7 @@ test('a photo is stored upright and without its metadata', async ({ page }) => {
   await page.keyboard.type('Alex Example');
   await page.keyboard.press('Enter');
   await expect(dialog(page)).toBeHidden();
-  await expect(map(page).getByText('Alex Example')).toBeVisible();
+  await expect(card(page, 'Alex Example')).toBeVisible();
 
   const [stored, ...others] = await readStoredPhotos(page);
   expect(others).toEqual([]);
@@ -205,14 +205,14 @@ test('several photos become people one by one', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeHidden();
 
-  await expect(map(page).getByText('Kim Example')).toBeVisible();
+  await expect(card(page, 'Kim Example')).toBeVisible();
   await undo(page).click();
-  await expect(map(page).getByText('Kim Example')).toBeHidden();
-  await expect(map(page).getByText('Alex Example')).toBeVisible();
+  await expect(card(page, 'Kim Example')).toBeHidden();
+  await expect(card(page, 'Alex Example')).toBeVisible();
   await undo(page).click();
-  await expect(map(page).getByText('Alex Example')).toBeHidden();
+  await expect(card(page, 'Alex Example')).toBeHidden();
   await redo(page).click();
-  await expect(map(page).getByText('Alex Example')).toBeVisible();
+  await expect(card(page, 'Alex Example')).toBeVisible();
 });
 
 test('files that are no photos are explained', async ({ page }) => {
@@ -263,7 +263,7 @@ test('text copied together with a picture of it stays text', async ({
 test('a file dropped beside the map does not replace the app', async ({
   page,
 }) => {
-  const drop = (selector: string) =>
+  const isDropHandled = (selector: string) =>
     page.evaluate(selector => {
       const dataTransfer = new DataTransfer();
       dataTransfer.items.add(new File(['x'], 'x.jpg', { type: 'image/jpeg' }));
@@ -279,11 +279,108 @@ test('a file dropped beside the map does not replace the app', async ({
           )
       );
     }, selector);
-  expect(await drop('header')).toEqual([true, true]);
+  expect(await isDropHandled('header')).toEqual([true, true]);
   await paste(page, [await photo()]);
   await expect(dialog(page)).toBeVisible();
-  expect(await drop('[role=dialog]')).toEqual([true, true]);
+  expect(await isDropHandled('[role=dialog]')).toEqual([true, true]);
   await page.goto('/');
   await expect(page.getByLabel('Who is in the middle?')).toBeVisible();
-  expect(await drop('body')).toEqual([true, true]);
+  expect(await isDropHandled('body')).toEqual([true, true]);
+});
+
+const card = (page: Page, name: string) =>
+  map(page).getByRole('button', { name: new RegExp(`^${name}`) });
+
+/** The label belongs to the card's surface, and the photo lies on top of it. */
+const photoOn = (page: Page, name: string) =>
+  map(page)
+    .locator('[data-person-id]')
+    .filter({ has: page.getByRole('button', { name: new RegExp(`^${name}`) }) })
+    .locator('image');
+
+/** Drops files at a point of the page, as from a folder window. */
+async function drop(
+  page: Page,
+  files: readonly TestFile[],
+  point: { readonly x: number; readonly y: number }
+): Promise<void> {
+  await page.evaluate(
+    ([files, { x, y }]) => {
+      const dataTransfer = new DataTransfer();
+      for (const { name, type, base64 } of files) {
+        const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+        dataTransfer.items.add(new File([bytes], name, { type }));
+      }
+      const target = document.elementFromPoint(x, y) ?? document.body;
+      for (const type of ['dragenter', 'dragover', 'drop'])
+        target.dispatchEvent(
+          new DragEvent(type, {
+            dataTransfer,
+            clientX: x,
+            clientY: y,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+    },
+    [files, point] as const
+  );
+}
+
+async function middleOf(page: Page, name: string) {
+  const box = await card(page, name).boundingBox();
+  if (!box) throw new Error('The card is not on the page.');
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** Where the map shows no card. */
+async function emptySpace(page: Page) {
+  const box = await map(page).boundingBox();
+  if (!box) throw new Error('The map is not on the page.');
+  return { x: box.x + 30, y: box.y + 30 };
+}
+
+test('a photo dropped on a card belongs to that person', async ({ page }) => {
+  const images = photoOn(page, 'Robin');
+  await expect(images).toHaveCount(0);
+  await drop(
+    page,
+    [await photo(), await photo('second.jpg')],
+    await middleOf(page, 'Robin')
+  );
+  await expect(
+    page.getByRole('dialog', { name: 'Photo of Robin' })
+  ).toContainText('only the first file is used');
+  await expect(page.getByLabel('Name')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Use photo' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog(page)).toBeHidden();
+  await expect(images).toHaveCount(1);
+  const first = await images.getAttribute('href');
+
+  await drop(page, [await photo()], await middleOf(page, 'Robin'));
+  await page.getByRole('button', { name: 'Use photo' }).click();
+  await expect(images).not.toHaveAttribute('href', first ?? '');
+  await undo(page).click();
+  await expect(images).toHaveAttribute('href', first ?? '');
+  await undo(page).click();
+  await expect(images).toHaveCount(0);
+});
+
+test('photos dropped on empty space become new people', async ({ page }) => {
+  await drop(
+    page,
+    [await photo('one.jpg'), await photo('two.jpg')],
+    await emptySpace(page)
+  );
+  await expect(dialog(page)).toContainText('photo 1 of 2');
+  await page.getByLabel('Name').fill('Alex Example');
+  await page.keyboard.press('Enter');
+  await expect(dialog(page)).toContainText('photo 2 of 2');
+  await page.getByLabel('Name').fill('Kim Example');
+  await page.keyboard.press('Enter');
+  await expect(dialog(page)).toBeHidden();
+  await expect(photoOn(page, 'Alex Example')).toHaveCount(1);
+  await expect(photoOn(page, 'Kim Example')).toHaveCount(1);
+  expect(await readStoredPhotos(page)).toHaveLength(2);
 });
