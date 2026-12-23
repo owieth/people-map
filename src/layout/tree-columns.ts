@@ -129,7 +129,9 @@ interface Place {
   readonly offset: number;
 }
 
-const SWEEPS = 60;
+const MAX_SWEEPS = 60;
+/** In points: smaller moves are invisible, so the search can stop. */
+const SETTLED = 0.01;
 const PACKING_WEIGHT = 0.1;
 
 /**
@@ -190,6 +192,25 @@ function packBlocks(blocks: readonly Block[], scale: Scale): readonly number[] {
     }
     return x;
   });
+}
+
+/** The least room a row needs, however it is placed. */
+export function measureRows(
+  rows: readonly (readonly Column[])[],
+  scale: Scale
+): number {
+  return Math.max(
+    ...rows.map(columns =>
+      columns.reduce((width, column, index) => {
+        const previous = columns[index - 1];
+        if (!previous) return column.width;
+        const isSameBranch = previous.branch === column.branch;
+        return (
+          width + column.width + (isSameBranch ? scale.cardGap : scale.blockGap)
+        );
+      }, 0)
+    )
+  );
 }
 
 function middle(values: readonly number[]): number {
@@ -259,7 +280,8 @@ export function placeColumns(
       ])
   );
 
-  function settle(blocks: readonly Block[], starts: readonly number[]): void {
+  /** Moves the blocks of a row and returns the longest move. */
+  function settle(blocks: readonly Block[], starts: readonly number[]): number {
     const wanted = blocks.map((block, index) => {
       let sum = 0;
       let weight = 0;
@@ -276,20 +298,26 @@ export function placeColumns(
       }
       return weight === 0 ? block.x : block.x + sum / weight;
     });
+    let longest = 0;
     separate(wanted, starts).forEach((x, index) => {
       const block = blocks[index];
-      if (block) block.x = x;
+      if (!block) return;
+      longest = Math.max(longest, Math.abs(x - block.x));
+      block.x = x;
     });
+    return longest;
   }
 
   const downwards = blockRows.map((blocks, row) => ({
     blocks,
     starts: packed[row] ?? [],
   }));
-  const upwards = downwards.toReversed();
-  for (let sweep = 0; sweep < SWEEPS; sweep += 1) {
-    for (const { blocks, starts } of upwards) settle(blocks, starts);
-    for (const { blocks, starts } of downwards) settle(blocks, starts);
+  const upThenDown = [...downwards.toReversed(), ...downwards];
+  for (let sweep = 0; sweep < MAX_SWEEPS; sweep += 1) {
+    const moves = upThenDown.map(({ blocks, starts }) =>
+      settle(blocks, starts)
+    );
+    if (Math.max(...moves) < SETTLED) break;
   }
 
   return blockRows.map(blocks =>
