@@ -53,8 +53,8 @@ function OpenEditor({
             <MapTitle />
           </div>
           <SaveState />
-          {/* A row of its own until there is room for the title next to it. */}
-          <div className="flex basis-full flex-wrap items-center gap-1 sm:gap-3 lg:basis-auto">
+          {/* A row of its own where the title needs the width, not the height. */}
+          <div className="flex basis-full flex-wrap items-center gap-1 sm:gap-3 lg:basis-auto short:basis-auto">
             <GroupsButton />
             <div
               role="group"
@@ -70,13 +70,13 @@ function OpenEditor({
           </div>
         </header>
         <SaveProblem onReload={onReload} />
-        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <div className="flex min-h-0 flex-1 flex-col beside:flex-row">
           <main
             id={MAP_ELEMENT_ID}
             ref={focusWhenShown}
             tabIndex={-1}
             aria-label="Map"
-            className="relative min-h-0 min-w-0 flex-1 overflow-auto focus:outline-none"
+            className="relative min-h-32 min-w-0 flex-1 overflow-auto focus:outline-none short:min-h-24"
           >
             <MapCanvas />
           </main>

@@ -16,6 +16,13 @@
   --font-serif: var(--font-map-serif);
 }
 
+/* A phone on its side: every line of height counts. */
+@custom-variant short (@media (orientation: landscape) and (height < 30rem));
+/* The details stand beside the map instead of below it. */
+@custom-variant beside (@media (width >= 48rem) or ((orientation: landscape) and (height < 30rem)));
+/* No room for text on the buttons in the header. */
+@custom-variant compact (@media (width < 40rem) or ((width < 64rem) and (orientation: landscape) and (height < 30rem)));
+
 @layer base {
   html {
     color-scheme: light;

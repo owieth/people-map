@@ -93,7 +93,7 @@ export function OutputDialog({
         trigger={
           <Button variant="quiet" className="px-3 font-normal">
             <Printer aria-hidden className="size-5" />
-            <span className="max-sm:sr-only">Print or image</span>
+            <span className="compact:sr-only">Print or image</span>
           </Button>
         }
         title="Print or save as an image"

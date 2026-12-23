@@ -10,10 +10,12 @@ import type { LayoutResult, Point, Rect } from '@/layout';
 import type { PersonId } from '@/model';
 import {
   clampViewport,
+  fitSelected,
   fitViewport,
   followLayout,
   getMapArea,
   isOnScreen,
+  isTooSmall,
   panBy,
   revealRect,
   zoomAt,
@@ -49,6 +51,12 @@ function wheelUnit({ deltaMode }: WheelEvent, pageHeight: number): number {
   return deltaMode === WheelEvent.DOM_DELTA_PAGE ? pageHeight : 1;
 }
 
+interface MovedView {
+  readonly viewport: Viewport;
+  /** False if the map only moved to show what has the focus. */
+  readonly isByUser: boolean;
+}
+
 /** Zoom and pan by wheel, trackpad, pointer and touch. */
 export function useViewport(
   containerRef: RefObject<HTMLElement | null>,
@@ -59,36 +67,83 @@ export function useViewport(
 ) {
   const area = getMapArea(layout);
   const [size, setSize] = useState<Size | null>(null);
-  // While null the whole map is shown, also after a resize.
-  const [moved, setMoved] = useState<Viewport | null>(null);
+  // While null the map fits by itself, also after a resize.
+  const [moved, setMoved] = useState<MovedView | null>(null);
+  const [bottomInset, setBottomInset] = useState(0);
   const pointers = useRef(new Map<number, Point>());
   const dragStart = useRef<Point | null>(null);
   const isDragging = useRef(false);
 
-  const place = (viewport: Viewport | null, within: Size) =>
-    viewport
-      ? clampViewport(viewport, area, within)
+  // Asking for the whole map wins until another person is selected.
+  const [wholeMapFor, setWholeMapFor] = useState<PersonId | null>(null);
+  if (wholeMapFor !== null && wholeMapFor !== selectedPersonId)
+    setWholeMapFor(null);
+
+  const selectedRect = layout.cards.find(
+    card => card.personId === selectedPersonId
+  )?.rect;
+
+  /** A view for the new selection; null fits the map by itself. */
+  const viewFor = (view: MovedView, within: Size): MovedView | null => {
+    if (!view.isByUser) return null;
+    if (!selectedRect) return view;
+    const current = clampViewport(view.viewport, area, within);
+    const needsCloseUp =
+      isTooSmall(selectedRect, current) &&
+      isTooSmall(selectedRect, fitViewport(area, within));
+    if (needsCloseUp) return null;
+    return {
+      ...view,
+      viewport: revealRect(current, selectedRect, within, bottomInset),
+    };
+  };
+
+  const place = (view: MovedView | null, within: Size) => {
+    if (view) return clampViewport(view.viewport, area, within);
+    return selectedRect && wholeMapFor !== selectedPersonId
+      ? fitSelected(area, within, selectedRect, bottomInset)
       : fitViewport(area, within);
+  };
 
   // While drawing, so no frame shows the cards in the wrong place.
   const [placedLayout, setPlacedLayout] = useState(layout);
-  if (layout !== placedLayout) {
+  // A new person is selected before the layout has a card for them.
+  const shownId = selectedRect ? selectedPersonId : null;
+  const [placedId, setPlacedId] = useState(shownId);
+  if (layout !== placedLayout || shownId !== placedId) {
     setPlacedLayout(layout);
-    if (moved && size)
-      setMoved(
-        followLayout(moved, size, placedLayout, layout, selectedPersonId)
-      );
+    setPlacedId(shownId);
+    if (moved && size) {
+      const followed = {
+        ...moved,
+        viewport: followLayout(
+          moved.viewport,
+          size,
+          placedLayout,
+          layout,
+          selectedPersonId
+        ),
+      };
+      setMoved(shownId === placedId ? followed : viewFor(followed, size));
+    }
   }
 
   const viewport = size && place(moved, size);
 
-  const change = (next: (current: Viewport, size: Size) => Viewport) => {
+  const change = (
+    next: (current: Viewport, size: Size) => Viewport,
+    isByUser = true
+  ) => {
     if (!size) return;
     setMoved(current => {
       const placed = place(current, size);
       const changed = next(placed, size);
       // Staying put must not end the automatic fit.
-      return changed === placed ? current : clampViewport(changed, area, size);
+      if (changed === placed) return current;
+      return {
+        viewport: clampViewport(changed, area, size),
+        isByUser: isByUser || (current?.isByUser ?? false),
+      };
     });
   };
 
@@ -101,24 +156,14 @@ export function useViewport(
     );
 
   const reveal = (rect: Rect) => {
-    const bottomInset = controlsRef.current?.offsetHeight ?? 0;
-    change((current, within) =>
-      // The fitted map shows everything already.
-      moved === null && isOnScreen(current, rect, within)
-        ? current
-        : revealRect(current, rect, within, bottomInset)
+    change(
+      (current, within) =>
+        moved === null && isOnScreen(current, rect, within)
+          ? current
+          : revealRect(current, rect, within, bottomInset),
+      false
     );
   };
-
-  const selectedRect = layout.cards.find(
-    card => card.personId === selectedPersonId
-  )?.rect;
-  const isSelectedOnMap = selectedRect !== undefined;
-  const revealSelected = useEffectEvent(() => {
-    if (selectedRect) reveal(selectedRect);
-  });
-  // A new person is selected before the layout has a card for them.
-  useEffect(() => revealSelected(), [selectedPersonId, isSelectedOnMap]);
 
   const pointIn = (event: { clientX: number; clientY: number }): Point => {
     const box = containerRef.current?.getBoundingClientRect();
@@ -163,27 +208,33 @@ export function useViewport(
       selectedRect &&
       isOnScreen(viewport, selectedRect, size);
     if (!next || !wasVisible) return;
-    const bottomInset = controlsRef.current?.offsetHeight ?? 0;
     setMoved(
       current =>
-        current &&
-        revealRect(
-          clampViewport(current, area, next),
-          selectedRect,
-          next,
-          bottomInset
-        )
+        current && {
+          ...current,
+          viewport: revealRect(
+            clampViewport(current.viewport, area, next),
+            selectedRect,
+            next,
+            bottomInset
+          ),
+        }
     );
   });
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
-    const observer = new ResizeObserver(([entry]) => {
+    const controls = controlsRef.current;
+    if (!container || !controls) return;
+    const observer = new ResizeObserver(entries => {
+      setBottomInset(controls.offsetHeight);
+      const entry = entries.find(({ target }) => target === container);
+      if (!entry) return;
       const { width, height } = entry.contentRect;
       onResize(width > 0 && height > 0 ? { width, height } : null);
     });
     observer.observe(container);
+    observer.observe(controls);
     // React listens passively, which would not stop the page from zooming.
     const active = { passive: false };
     const handleWheel = (event: WheelEvent) => onWheel(event);
@@ -197,7 +248,7 @@ export function useViewport(
       container.removeEventListener('gesturestart', handleGesture);
       container.removeEventListener('gesturechange', handleGesture);
     };
-  }, [containerRef]);
+  }, [containerRef, controlsRef]);
 
   const endPointer = (event: PointerEvent) => {
     pointers.current.delete(event.pointerId);
@@ -207,7 +258,10 @@ export function useViewport(
     size,
     viewport,
     zoom,
-    fit: () => setMoved(null),
+    fit: () => {
+      setMoved(null);
+      setWholeMapFor(selectedPersonId);
+    },
     pan: (dx: number, dy: number) => change(current => panBy(current, dx, dy)),
     reveal,
     pointIn,

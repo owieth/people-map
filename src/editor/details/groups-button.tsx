@@ -18,7 +18,7 @@ export function GroupsButton() {
       onClick={() => select(isOpen ? null : { kind: 'groups' })}
     >
       <Users aria-hidden className="size-5" />
-      <span className="font-normal max-sm:hidden">Groups</span>
+      <span className="font-normal compact:hidden">Groups</span>
     </Button>
   );
 }
