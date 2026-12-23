@@ -70,26 +70,17 @@ function createKinship(document: MapDocument) {
       .filter(({ link }) => link.type !== 'step')
       .map(({ person }) => person);
 
-  /** The parents by birth or the adoptive ones, whichever include this parent. */
-  function parentsAlongside(id: PersonId, parentId: PersonId) {
-    const links = parentLinksOf(id);
-    const isAdoptive = links.some(
-      ({ person, link }) => person.id === parentId && link.type === 'adoptive'
-    );
-    return links.filter(
-      ({ link }) => (link.type === 'adoptive') === isAdoptive
-    );
-  }
-
   function siblingWords(
     id: PersonId,
     { person, sharedParentIds }: Sibling
   ): Words {
-    const isParentOf = (childId: PersonId) => (parentId: PersonId) =>
-      parentLinksOf(childId).some(parent => parent.person.id === parentId);
-    const shared = sharedParentIds
-      .filter(isParentOf(id))
-      .filter(isParentOf(person.id));
+    const mine = parentLinksOf(id);
+    const theirs = parentLinksOf(person.id);
+    const isIn = (links: typeof mine, parentId: PersonId) =>
+      links.some(parent => parent.person.id === parentId);
+    const shared = sharedParentIds.filter(
+      parentId => isIn(mine, parentId) && isIn(theirs, parentId)
+    );
     if (shared.length === 0) {
       const isLinked = family
         .linkedSiblingsOf(id)
@@ -97,10 +88,15 @@ function createKinship(document: MapDocument) {
       return isLinked ? SIBLING : STEP_SIBLING;
     }
     // One shared parent proves nothing while the other parent of either is unknown.
+    // If they share a parent by birth, an adoptive parent leaves the other unknown.
+    const birthParents = [mine, theirs].map(links =>
+      links.filter(({ link }) => link.type !== 'adoptive')
+    );
+    const isSharedByBirth = birthParents.every(links => isIn(links, shared[0]));
     const isHalf =
       shared.length === 1 &&
-      [id, person.id].every(
-        childId => parentsAlongside(childId, shared[0]).length > 1
+      (isSharedByBirth ? birthParents : [mine, theirs]).every(
+        links => links.length > 1
       );
     return isHalf ? HALF_SIBLING : SIBLING;
   }
@@ -206,10 +202,14 @@ export function deriveRelationshipLabels(
       add(sibling.person, wordFor(sibling.person, sibling.words));
     }
   }
-  for (const grandparent of parents.flatMap(({ id }) => kin.parentsOf(id))) {
-    const through = parents.filter(({ id }) =>
-      kin.parentsOf(id).includes(grandparent)
-    );
+  const grandparents = new Map<Person, Person[]>();
+  for (const parent of parents) {
+    for (const grandparent of kin.parentsOf(parent.id)) {
+      const through = grandparents.get(grandparent) ?? [];
+      grandparents.set(grandparent, [...through, parent]);
+    }
+  }
+  for (const [grandparent, through] of grandparents) {
     add(grandparent, grandparentLabel(grandparent, through, parents));
   }
   addAll(
@@ -249,8 +249,13 @@ export function deriveRelationshipLabels(
     );
   }
   for (const { id } of kin.spousesOf(center)) {
+    const spouseSiblings = kin.closeSiblingsOf(id);
     addAll(
-      kin.closeSiblingsOf(id).flatMap(sibling => kin.childrenOf(sibling.id)),
+      spouseSiblings.flatMap(sibling => kin.spousesOf(sibling.id)),
+      SIBLING_IN_LAW
+    );
+    addAll(
+      spouseSiblings.flatMap(sibling => kin.childrenOf(sibling.id)),
       NIECE_OR_NEPHEW
     );
   }

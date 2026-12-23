@@ -286,6 +286,27 @@ const FAMILIES: readonly [string, Family, Readonly<Record<string, string>>][] =
       { mum: 'Mother', stepdad: 'Adoptive father', sis: 'Sister' },
     ],
     [
+      'two mothers: a half-sister of one of them',
+      {
+        parents: [
+          ['anna', 'me'],
+          ['beth', 'me', 'unknown'],
+          ['anna', 'sis'],
+          ['tom', 'sis'],
+        ],
+        female: 'anna beth sis',
+      },
+      { anna: 'Mother', beth: 'Mother', sis: 'Half-sister' },
+    ],
+    [
+      'a sister adopted by the father only is a half-sister',
+      {
+        parents: [...MUM_AND_DAD, ['ada', 'sis'], ['dad', 'sis', 'adoptive']],
+        female: 'sis',
+      },
+      { mum: 'Parent', dad: 'Parent', sis: 'Half-sister' },
+    ],
+    [
       'linked siblings with the same stepfather are still full siblings',
       {
         parents: [
@@ -352,6 +373,20 @@ const FAMILIES: readonly [string, Family, Readonly<Record<string, string>>][] =
         deceased: 'ada',
       },
       { mum: 'Mother', dad: 'Father', bro: 'Half-brother' },
+    ],
+    [
+      'both parents and the later wife of the father have died',
+      {
+        parents: [...MUM_AND_DAD, ['eva', 'kim']],
+        partners: [
+          ['mum', 'dad', 'widowed'],
+          ['dad', 'eva', 'widowed'],
+        ],
+        female: 'mum eva kim',
+        male: 'dad',
+        deceased: 'mum dad eva',
+      },
+      { mum: 'Mother', dad: 'Father', eva: 'Stepmother', kim: 'Stepsister' },
     ],
     [
       'a widowed mother and her new husband, the brother of the father',
@@ -481,15 +516,19 @@ const FAMILIES: readonly [string, Family, Readonly<Record<string, string>>][] =
           ['me', 'ours'],
           ['wife', 'ours'],
         ],
-        partners: [['me', 'wife', 'married']],
+        partners: [
+          ['me', 'wife', 'married'],
+          ['sil', 'joe', 'married'],
+        ],
         female: 'wife ma sil kid ours',
-        male: 'pa hers',
+        male: 'pa hers joe',
       },
       {
         wife: 'Wife',
         pa: 'Father-in-law',
         ma: 'Mother-in-law',
         sil: 'Sister-in-law',
+        joe: 'Brother-in-law',
         kid: 'Niece',
         hers: 'Stepson',
         ours: 'Daughter',
@@ -648,6 +687,10 @@ describe('the order links are stored in', () => {
   const documents: [string, MapDocument][] = [
     ...FAMILIES.map(([name, family]): [string, MapDocument] => [
       name,
+      buildFamily(family),
+    ]),
+    ...WORDS.map(([family]): [string, MapDocument] => [
+      JSON.stringify(family),
       buildFamily(family),
     ]),
     ...Object.entries(FIXTURES),
