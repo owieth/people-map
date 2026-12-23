@@ -177,7 +177,8 @@ for (const bypassCSP of [false, true]) {
 
     test('nothing a page sends goes unnoticed', async ({ page, problems }) => {
       for (const [name, send] of Object.entries(CHANNELS)) {
-        await page.goto('/');
+        // The last attempt may still be leading the page elsewhere.
+        await expect(() => page.goto('/')).toPass();
         await expect(page.getByLabel('Who is in the middle?')).toBeVisible();
         const before = problems.length;
         await page
