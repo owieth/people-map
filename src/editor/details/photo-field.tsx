@@ -4,15 +4,15 @@ import { type Person, updatePerson } from '@/model';
 import { Button } from '@/ui';
 import { useEditorState, useEditorStore } from '../editor-context';
 import { focusPanel } from '../focus-when-shown';
+import { ChoosePhotoButton } from './choose-photo-button';
 
-/** Shows and removes the photo. Choosing one belongs to the crop dialog (#14). */
+/** Shows, chooses and removes the photo. */
 export function PhotoField({ person }: { readonly person: Person }) {
   const store = useEditorStore();
   const { photoId } = person;
   const url = useEditorState(({ photoUrls }) =>
     photoId === undefined ? undefined : photoUrls.get(photoId)
   );
-  if (photoId === undefined) return null;
 
   function remove() {
     store.edit(map => updatePerson(map, person.id, { photoId: undefined }));
@@ -21,7 +21,7 @@ export function PhotoField({ person }: { readonly person: Person }) {
   }
 
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex flex-wrap items-center gap-4">
       {url !== undefined && (
         // eslint-disable-next-line @next/next/no-img-element -- a local blob needs no optimizing
         <img
@@ -30,9 +30,14 @@ export function PhotoField({ person }: { readonly person: Person }) {
           className="size-20 rounded-full border border-line object-cover"
         />
       )}
-      <Button size="small" onClick={remove}>
-        Remove photo
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <ChoosePhotoButton personId={person.id} />
+        {photoId !== undefined && (
+          <Button size="small" variant="quiet" onClick={remove}>
+            Remove photo
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
