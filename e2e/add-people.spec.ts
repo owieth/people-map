@@ -11,6 +11,10 @@ const input = (page: Page, label: string) =>
   page.getByRole('textbox', { name: label, exact: true });
 const undo = (page: Page) => page.getByRole('button', { name: 'Undo' });
 
+/** Safari on macOS reaches buttons with Option and Tab. */
+const tabKey = (browserName: string) =>
+  browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+
 async function createMap(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByLabel('Who is in the middle?').fill('Robin');
@@ -87,11 +91,7 @@ test('a whole family and a group, with the keyboard only', async ({
   page,
   browserName,
 }) => {
-  // Safari on macOS reaches buttons with Option and Tab.
-  const tab =
-    browserName === 'webkit' && process.platform === 'darwin'
-      ? 'Alt+Tab'
-      : 'Tab';
+  const tab = tabKey(browserName);
   const tabTo = async (target: Locator, key = tab) => {
     for (let presses = 0; presses < 15; presses++) {
       if (await target.evaluate(node => node === document.activeElement))
@@ -173,9 +173,17 @@ test('zooming keeps a name that is not added yet', async ({ page }) => {
   await openSampleOnPhone(page);
   await add(page, 'sibling of Clara Whitfield').click();
   await page.keyboard.type('Al');
-  const zoomIn = page.getByRole('button', { name: 'Zoom in' });
-  for (let clicks = 0; clicks < 4; clicks++) await zoomIn.click();
+  const clara = page.getByRole('button', { name: /^Clara Whitfield/ });
+  const before = await clara.boundingBox();
+  await page.mouse.move(195, 700);
+  await page.keyboard.down('Control');
+  for (let turns = 0; turns < 6; turns++) await page.mouse.wheel(0, -30);
+  await page.keyboard.up('Control');
+  await expect
+    .poll(async () => (await clara.boundingBox())?.width)
+    .toBeGreaterThan(2 * (before?.width ?? 0));
   await expect(input(page, 'Sibling')).toHaveValue('Al');
+  await expect(input(page, 'Sibling')).toBeFocused();
 });
 
 test('a closed input takes the focus back only once', async ({ page }) => {
@@ -197,17 +205,223 @@ test('undo closes an input whose person or group is gone', async ({ page }) => {
   await typeName(page, 'Alex');
   await card(page, 'Alex, Sibling').click();
   await add(page, 'child of Alex').click();
-  await page.keyboard.type('N');
   await undo(page).click();
   await expect(input(page, 'Child')).toBeHidden();
+  await expect(card(page, 'Alex, Sibling')).toBeHidden();
   await expect(add(page, 'sibling of Robin')).toBeVisible();
 
   await add(page, 'group').click();
   await typeName(page, 'Choir');
-  await page.keyboard.type('In');
   await undo(page).click();
   await expect(input(page, 'Choir')).toBeHidden();
   await expect(add(page, 'group')).toBeVisible();
+});
+
+test('another button adds the typed name first', async ({ page }) => {
+  await createMap(page);
+  await add(page, 'mother of Robin').click();
+  await page.keyboard.type('Maria');
+  await add(page, 'partner of Robin').click();
+  await expect(card(page, 'Maria, Mother')).toBeVisible();
+  await expectReady(page, input(page, 'Partner'));
+  await page.keyboard.type('Sam');
+  await add(page, 'group').click();
+  await expect(card(page, 'Sam, Partner')).toBeVisible();
+  await expectReady(page, input(page, 'Group'));
+  await page.keyboard.type('Choir');
+  await add(page, 'sibling of Robin').click();
+  await expectReady(page, input(page, 'Sibling'));
+  await expect(cards(page)).toHaveCount(3);
+
+  // One step for the group, one for Sam.
+  await undo(page).click();
+  await undo(page).click();
+  await expect(card(page, 'Sam, Partner')).toBeHidden();
+  await expect(card(page, 'Maria, Mother')).toBeVisible();
+});
+
+test('leaving the input adds the name once, as one undo step', async ({
+  page,
+  browserName,
+}) => {
+  await createMap(page);
+  await add(page, 'sibling of Robin').click();
+  await page.keyboard.type('Alex');
+  // The label belongs to the input.
+  await page.getByText('Sibling', { exact: true }).click();
+  await expect(input(page, 'Sibling')).toHaveValue('Alex');
+  await expect(cards(page)).toHaveCount(1);
+  await page.mouse.click(300, 600);
+  await expect(card(page, 'Alex, Sibling')).toBeVisible();
+  await expect(input(page, 'Sibling')).toBeHidden();
+  await undo(page).click();
+  await expect(cards(page)).toHaveCount(1);
+  await expect(undo(page)).toBeDisabled();
+
+  await add(page, 'sibling of Robin').click();
+  await page.keyboard.type('Kim');
+  await page.keyboard.press(tabKey(browserName));
+  await expect(card(page, 'Kim, Sibling')).toBeVisible();
+  await expect(input(page, 'Sibling')).toBeHidden();
+  await expect(cards(page)).toHaveCount(2);
+});
+
+test('Enter and then leaving adds nobody twice', async ({ page }) => {
+  await createMap(page);
+  await add(page, 'mother of Robin').click();
+  // From mother to father the input is replaced, from sibling to sibling not.
+  for (const [name, count] of [
+    ['Maria', 2],
+    ['Peter', 3],
+    ['Alex', 4],
+  ] as const) {
+    await typeName(page, name);
+    await expect(cards(page)).toHaveCount(count);
+  }
+  await page.mouse.click(300, 600);
+  await expect(input(page, 'Sibling')).toBeHidden();
+  await expect(cards(page)).toHaveCount(4);
+  for (let steps = 0; steps < 3; steps++) await undo(page).click();
+  await expect(cards(page)).toHaveCount(1);
+  await expect(undo(page)).toBeDisabled();
+});
+
+test('Escape drops the typed name', async ({ page }) => {
+  await createMap(page);
+  await add(page, 'sibling of Robin').click();
+  await page.keyboard.type('Alex');
+  await page.keyboard.press('Escape');
+  await expect(add(page, 'sibling of Robin')).toBeFocused();
+  await expect(cards(page)).toHaveCount(1);
+  await expect(undo(page)).toBeDisabled();
+  await page.keyboard.press('Enter');
+  await expectReady(page, input(page, 'Sibling'));
+});
+
+test('leaving for a card selects that card, though it moves', async ({
+  page,
+}) => {
+  await createMap(page);
+  await add(page, 'sibling of Robin').click();
+  await typeName(page, 'Alex');
+  await page.keyboard.type('Kim');
+  const alex = card(page, 'Alex, Sibling');
+  const before = await alex.boundingBox();
+  if (!before) throw new Error('Alex is not on screen');
+  const x = before.x + before.width - 4;
+  await page.mouse.move(x, before.y + before.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(card(page, 'Kim, Sibling')).toBeVisible();
+  const after = await alex.boundingBox();
+  expect((after?.x ?? x) + (after?.width ?? 0)).toBeLessThan(x);
+  await expect(alex).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('one click on a button of the panel adds the name and works', async ({
+  page,
+}) => {
+  await createMap(page);
+  await add(page, 'sibling of Robin').click();
+  await typeName(page, 'Alex');
+  await page.keyboard.press('Escape');
+  await card(page, 'Alex, Sibling').click();
+  await add(page, 'sibling of Alex').click();
+  await page.keyboard.type('Kim');
+  // Kim adds a row above this button.
+  await page.getByRole('button', { name: 'Delete this person' }).click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card(page, 'Kim, Sibling')).toBeVisible();
+});
+
+test('Undo takes back the typed name, and Redo returns it', async ({
+  page,
+}) => {
+  await createMap(page);
+  await add(page, 'sibling of Robin').click();
+  await typeName(page, 'Alex');
+  await page.keyboard.type('Kim');
+  await undo(page).click();
+  await expect(input(page, 'Sibling')).toBeHidden();
+  await expect(card(page, 'Kim, Sibling')).toBeHidden();
+  await expect(card(page, 'Alex, Sibling')).toBeVisible();
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await expect(card(page, 'Kim, Sibling')).toBeVisible();
+});
+
+test('leaving the page keeps the typed name', async ({ page }) => {
+  await createMap(page);
+  await add(page, 'sibling of Robin').click();
+  await page.keyboard.type('Alex');
+  await page.goBack();
+  await page.goForward();
+  await expect(card(page, 'Alex, Sibling')).toBeVisible();
+
+  await add(page, 'sibling of Robin').click();
+  await page.keyboard.type('Kim');
+  const asking = page.waitForEvent('dialog');
+  await page.evaluate(() => {
+    setTimeout(() => location.reload());
+  });
+  const dialog = await asking;
+  expect(dialog.type()).toBe('beforeunload');
+  await dialog.dismiss();
+  await expect(card(page, 'Kim, Sibling')).toBeVisible();
+  await expect(cards(page)).toHaveCount(3);
+});
+
+test('leaving the name of a group says that it is there', async ({ page }) => {
+  await createMap(page);
+  await add(page, 'group').click();
+  await page.keyboard.type('Choir');
+  await page.mouse.click(300, 600);
+  await expect(add(page, 'group')).toBeVisible();
+  await expect(page.getByText('Group Choir is ready.')).toBeAttached();
+});
+
+test('Enter while composing text adds nobody', async ({
+  page,
+  browserName,
+}) => {
+  await createMap(page);
+  await add(page, 'sibling of Robin').click();
+  const field = input(page, 'Sibling');
+  if (browserName === 'chromium') {
+    const session = await page.context().newCDPSession(page);
+    await session.send('Input.imeSetComposition', {
+      text: 'はな',
+      selectionStart: 2,
+      selectionEnd: 2,
+    });
+    await expect(field).toHaveValue('はな');
+    await page.keyboard.press('Enter');
+    await expect(cards(page)).toHaveCount(1);
+    await session.send('Input.insertText', { text: '花子' });
+  } else {
+    // Playwright cannot compose in WebKit, so only the events are simulated.
+    await field.dispatchEvent('compositionstart');
+    await page.keyboard.insertText('花子');
+    await page.keyboard.press('Enter');
+    await expect(cards(page)).toHaveCount(1);
+    await field.dispatchEvent('compositionend');
+    const isSubmitting = await field.evaluate(node =>
+      node.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          keyCode: 229,
+          bubbles: true,
+          cancelable: true,
+        })
+      )
+    );
+    expect(isSubmitting).toBe(false);
+  }
+  await expect(field).toHaveValue('花子');
+  await page.keyboard.press('Enter');
+  await expect(card(page, '花子, Sibling')).toBeVisible();
+  await expect(cards(page)).toHaveCount(2);
+  await expectReady(page, field);
 });
 
 test('the buttons work on a phone', async ({ page }) => {

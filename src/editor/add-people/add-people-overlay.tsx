@@ -250,8 +250,12 @@ function AddHere({
         placeholder={
           adding.target.kind === 'group' ? 'Name of the group' : 'Name'
         }
-        onAdd={adding.add}
-        onClose={adding.close}
+        name={adding.draft}
+        error={adding.error}
+        onNameChange={adding.type}
+        onSubmit={adding.submit}
+        onCancel={adding.cancel}
+        onLeave={adding.leave}
       />
     );
   }
@@ -262,7 +266,7 @@ function AddHere({
       showsText={showsText}
       takesFocus={adding.returnTo === place}
       onBlur={adding.forgetReturn}
-      onClick={() => adding.open(target)}
+      onClick={() => adding.switchTo(target)}
     />
   );
 }
