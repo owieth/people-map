@@ -56,6 +56,8 @@ A pure function of document, labels, page, visible details and text measurer. No
 
 **Text measurement** uses an advance-width table generated from the self-hosted font files, so Node and every browser agree. The result holds final positions and wrapped text lines; the renderer only draws them. It takes photos as a map from `photoId` to image URL, so it never touches storage; PNG export passes data URLs.
 
+**Drawing:** `MapSvg` is the one drawing for screen, print and PNG. It needs only the two fonts from the page around it. `MapView` adds zoom, pan, selection and file drops on screen; "+" buttons go in its `overlay`, which is HTML outside the SVG and so never printed or exported.
+
 ## Editor (`src/editor`)
 
 One store per open map (`editor-store.ts`). Read it with `useEditorState(state => state.document)`, act through `useEditorStore()`.
