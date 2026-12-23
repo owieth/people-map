@@ -29,7 +29,7 @@ function expectOnePage(
 }
 
 const openDialog = (page: Page) =>
-  page.getByRole('button', { name: 'Print', exact: true }).click();
+  page.getByRole('button', { name: 'Print or image' }).click();
 
 test.describe('as a PDF', () => {
   test.skip(
@@ -94,7 +94,9 @@ test('the dialog changes the page and prints what it shows', async ({
   });
   await openSample(page);
   await openDialog(page);
-  const dialog = page.getByRole('dialog', { name: 'Print this map' });
+  const dialog = page.getByRole('dialog', {
+    name: 'Print or save as an image',
+  });
   await expect(dialog).toContainText('A3 landscape');
   await expect(dialog).toContainText('details and photos of other people');
 
@@ -102,7 +104,7 @@ test('the dialog changes the page and prints what it shows', async ({
   await dialog.getByRole('radio', { name: 'Portrait' }).click();
   await dialog.getByRole('checkbox', { name: 'Job' }).click();
   await expect(dialog).toContainText('A4 portrait');
-  await dialog.getByRole('button', { name: 'Print' }).click();
+  await dialog.getByRole('button', { name: 'Print', exact: true }).click();
 
   const sheet = page.locator('[data-print-sheet] svg');
   await expect(sheet).toHaveCount(1);
