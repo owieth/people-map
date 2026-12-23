@@ -120,6 +120,112 @@ describe('editor store', () => {
     expect(title()).toBe('Test map');
   });
 
+  describe('with text that cannot be saved', () => {
+    const discard = vi.fn();
+    const clear = () => {
+      expect(rename('', 'title')).not.toBeNull();
+      store.holdInvalidText({ field: 'title', discard });
+    };
+
+    beforeEach(() => {
+      discard.mockClear();
+      store.edit(map => updatePerson(map, 'ada', { job: 'Baker' }));
+    });
+
+    const expectOnlyTheEdit = () => {
+      expect(discard).toHaveBeenCalledOnce();
+      expect(title()).toBe('Test map');
+      expect(store.getState()).toMatchObject({
+        hasInvalidText: false,
+        canRedo: false,
+        document: { people: expect.arrayContaining([job('Baker')]) },
+      });
+      store.undo();
+      expect(store.getState().document).toEqual(family);
+      expect(store.getState().canUndo).toBe(false);
+      store.redo();
+      expect(store.getState().document.people).toContainEqual(job('Baker'));
+    };
+    const job = (text: string) =>
+      expect.objectContaining({ id: 'ada', job: text });
+
+    it('undo takes back only the clearing', () => {
+      rename('Test', 'title');
+      rename('T', 'title');
+      clear();
+      store.undo();
+      expectOnlyTheEdit();
+    });
+
+    it('stores the text from before the clearing', async () => {
+      rename('T', 'title');
+      await store.flush();
+      expect((await storedDocument()).title).toBe('T');
+      clear();
+      await store.flush();
+      expect((await storedDocument()).title).toBe('Test map');
+      rename('T', 'title');
+      await store.flush();
+      expect((await storedDocument()).title).toBe('T');
+    });
+
+    it('undo takes back a clearing at once', () => {
+      clear();
+      store.undo();
+      expectOnlyTheEdit();
+    });
+
+    it('leaving the field leaves no step', () => {
+      rename('T', 'title');
+      clear();
+      store.endField();
+      expectOnlyTheEdit();
+    });
+
+    it('typing on makes one step of it all', () => {
+      rename('T', 'title');
+      clear();
+      rename('New', 'title');
+      store.endField();
+      expect(discard).not.toHaveBeenCalled();
+      expect(store.getState().hasInvalidText).toBe(false);
+      store.undo();
+      expect(title()).toBe('Test map');
+      store.redo();
+      expect(title()).toBe('New');
+    });
+
+    it('typing the same text again leaves no step', () => {
+      clear();
+      rename('Test map', 'title');
+      expect(store.getState().hasInvalidText).toBe(false);
+      store.undo();
+      expect(store.getState().document).toEqual(family);
+    });
+
+    it('an edit elsewhere takes it back first', () => {
+      rename('T', 'title');
+      clear();
+      store.edit(map => updatePerson(map, 'ben', { job: 'Cook' }));
+      expect(discard).toHaveBeenCalledOnce();
+      expect(title()).toBe('Test map');
+      store.undo();
+      expect(store.getState().document.people).toContainEqual(job('Baker'));
+      expect(store.getState().canUndo).toBe(true);
+    });
+
+    it('can be undone when nothing else was edited', () => {
+      store.undo();
+      clear();
+      expect(store.getState().canUndo).toBe(true);
+      store.undo();
+      expect(store.getState().canUndo).toBe(false);
+      // Nothing was saved in between, so the redo is still good.
+      store.redo();
+      expect(store.getState().document.people).toContainEqual(job('Baker'));
+    });
+  });
+
   it('returns the broken rule and changes nothing', () => {
     const before = store.getState();
     expect(store.edit(map => removePerson(map, 'center'))).toMatchObject({
