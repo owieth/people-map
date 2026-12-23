@@ -32,9 +32,10 @@ interface ColumnOptions {
 
 /** The only line of someone who is just a child or sibling; others never stack. */
 function findStackKeys(
-  connections: readonly Connection[]
+  connections: readonly Connection[],
+  centerId: PersonId
 ): ReadonlyMap<PersonId, string> {
-  const keys = new Map<PersonId, string | null>();
+  const keys = new Map<PersonId, string | null>([[centerId, null]]);
   for (const { id, sources, targets, kind } of connections) {
     for (const source of sources.flat()) keys.set(source, null);
     for (const target of targets) {
@@ -64,7 +65,7 @@ export function createColumns({
   scale,
   stackSize,
 }: ColumnOptions): readonly (readonly Column[])[] {
-  const stackKeys = findStackKeys(connections);
+  const stackKeys = findStackKeys(connections, tree.centerId);
   return tree.rows.map(row => {
     const runs: { key: string | undefined; branch: string; ids: PersonId[] }[] =
       [];
@@ -247,12 +248,22 @@ export function placeColumns(
       };
     });
 
+  const jointsOf = new Map(
+    blockRows
+      .flat()
+      .map(block => [
+        block,
+        joints.filter(
+          ({ upper, lower }) => upper.has(block) || lower.has(block)
+        ),
+      ])
+  );
+
   function settle(blocks: readonly Block[], starts: readonly number[]): void {
     const wanted = blocks.map((block, index) => {
       let sum = 0;
       let weight = 0;
-      for (const { upper, lower, distance } of joints) {
-        if (!upper.has(block) && !lower.has(block)) continue;
+      for (const { upper, distance } of jointsOf.get(block) ?? []) {
         sum += upper.has(block) ? distance() : -distance();
         weight += 1;
       }
