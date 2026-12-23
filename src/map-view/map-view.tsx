@@ -74,8 +74,6 @@ export function MapView({
   const [focusedPersonId, setFocusedPersonId] = useState<PersonId | null>(null);
   const [dropTarget, setDropTarget] = useState<PersonId | 'empty' | null>(null);
 
-  // Pressing can end an edit elsewhere, which moves the cards before the click.
-  const pressedPersonId = useRef<PersonId | null>(null);
   const leftWindowFrom = useRef<Element | null>(null);
 
   // Removing the focused card sends no blur event.
@@ -105,11 +103,8 @@ export function MapView({
 
   const handleClick = (event: MouseEvent) => {
     // A click without a pointer, as from a screen reader, has no detail.
-    const hasPointer = event.detail > 0;
-    if (hasPointer && pointer.wasDragged()) return;
-    onSelectPerson(
-      hasPointer ? pressedPersonId.current : personIdOf(event.target)
-    );
+    if (event.detail > 0 && pointer.wasDragged()) return;
+    onSelectPerson(personIdOf(event.target));
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
@@ -220,9 +215,6 @@ export function MapView({
         area={visibleArea}
         getCardProps={getCardProps}
         className="absolute inset-0 size-full cursor-grab touch-none select-none active:cursor-grabbing"
-        onPointerDownCapture={event => {
-          pressedPersonId.current = personIdOf(event.target);
-        }}
         onClick={handleClick}
         onKeyDown={handleKeyDown}
         onFocus={handleFocus}
