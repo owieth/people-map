@@ -81,23 +81,33 @@ function createKinship(document: MapDocument) {
     const shared = sharedParentIds.filter(
       parentId => isIn(mine, parentId) && isIn(theirs, parentId)
     );
+    const birthParents = [mine, theirs].map(links =>
+      links.filter(({ link }) => link.type !== 'adoptive')
+    );
+    // A step-parent of mine is no parent of mine, so a child by birth has a parent
+    // I do not have, even when that parent of mine is unknown.
+    const stepParentIds = new Set(
+      family.stepParentsOf(id).map(step => step.id)
+    );
+    const isByStepParent = birthParents[1].some(parent =>
+      stepParentIds.has(parent.person.id)
+    );
     if (shared.length === 0) {
       const isLinked = family
         .linkedSiblingsOf(id)
         .some(linked => linked.id === person.id);
-      return isLinked ? SIBLING : STEP_SIBLING;
+      if (!isLinked) return STEP_SIBLING;
+      return isByStepParent ? HALF_SIBLING : SIBLING;
     }
     // One shared parent proves nothing while the other parent of either is unknown.
     // If they share a parent by birth, an adoptive parent leaves the other unknown.
-    const birthParents = [mine, theirs].map(links =>
-      links.filter(({ link }) => link.type !== 'adoptive')
-    );
     const isSharedByBirth = birthParents.every(links => isIn(links, shared[0]));
     const isHalf =
       shared.length === 1 &&
-      (isSharedByBirth ? birthParents : [mine, theirs]).every(
-        links => links.length > 1
-      );
+      (isByStepParent ||
+        (isSharedByBirth ? birthParents : [mine, theirs]).every(
+          links => links.length > 1
+        ));
     return isHalf ? HALF_SIBLING : SIBLING;
   }
 
