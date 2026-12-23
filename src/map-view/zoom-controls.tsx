@@ -13,7 +13,7 @@ export function ZoomControls({
     <div
       role="group"
       aria-label="Zoom"
-      className="absolute right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] flex overflow-hidden rounded-lg border border-line bg-card print:hidden"
+      className="flex overflow-hidden rounded-lg border border-line bg-card"
     >
       <ZoomButton label="Zoom out" icon={Minus} onClick={onZoomOut} />
       <ZoomButton label="Zoom in" icon={Plus} onClick={onZoomIn} />
