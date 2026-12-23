@@ -98,6 +98,7 @@ A Next.js app, built as a static export: no backend, no accounts, no environment
 | `pnpm start`        | Serve `out/` on port 3777                                       |
 | `pnpm test`         | Run the unit tests                                              |
 | `pnpm test:e2e`     | Run the browser tests against `out/`, so run `pnpm build` first |
+| `pnpm test:dev`     | Run a few browser tests against `pnpm dev`, which they start    |
 | `pnpm lint`         | Check the code and the folder boundaries                        |
 | `pnpm check-types`  | Check the types                                                 |
 | `pnpm prettier`     | Format everything; `pnpm format:check` only checks              |

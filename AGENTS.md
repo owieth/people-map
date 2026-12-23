@@ -22,7 +22,7 @@ A single Next.js app that runs locally and is built as a static export. Read [SP
 
 ## Commands
 
-- `pnpm dev`, `pnpm build`, `pnpm start` (serves `out/`), `pnpm test`, `pnpm test:e2e` (run `pnpm build` first).
+- `pnpm dev`, `pnpm build`, `pnpm start` (serves `out/`), `pnpm test`, `pnpm test:e2e` (run `pnpm build` first), `pnpm test:dev` (starts `pnpm dev` itself, so port 3777 must be free).
 - Before pushing: `pnpm prettier`, then `pnpm lint`, `pnpm check-types`, `pnpm test` and `pnpm react-doctor:check`. CI runs the same checks.
 - `pnpm dev` always uses port 3777 and fails when it is taken. In a second worktree, use `pnpm exec next dev --port <port>`; its data is separate. The browser tests pick a port per checkout; `E2E_PORT` overrides it.
 
