@@ -87,17 +87,18 @@ function createKinship(document: MapDocument) {
         .some(linked => linked.id === person.id);
       return isLinked ? SIBLING : STEP_SIBLING;
     }
-    // One shared parent proves nothing while the other parent of either is unknown.
     // If they share a parent by birth, an adoptive parent leaves the other unknown.
     const birthParents = [mine, theirs].map(links =>
       links.filter(({ link }) => link.type !== 'adoptive')
     );
     const isSharedByBirth = birthParents.every(links => isIn(links, shared[0]));
+    const known = isSharedByBirth ? birthParents : [mine, theirs];
+    // One shared parent proves nothing while the other parent of either is unknown,
+    // unless theirs is my step-parent, who cannot be my other parent.
     const isHalf =
       shared.length === 1 &&
-      (isSharedByBirth ? birthParents : [mine, theirs]).every(
-        links => links.length > 1
-      );
+      (known.every(links => links.length > 1) ||
+        family.stepParentsOf(id).some(({ id }) => isIn(known[1], id)));
     return isHalf ? HALF_SIBLING : SIBLING;
   }
 
