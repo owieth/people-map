@@ -2,6 +2,7 @@ import { createFamilyIndex, DETAIL_KEYS } from '@/model';
 import { connectFamily } from './connections';
 import { createFamilyTree } from './family-tree';
 import type {
+  CardLayout,
   ConnectorLayout,
   LayoutInput,
   LayoutResult,
@@ -90,6 +91,14 @@ function runTogether(a: Segment, b: Segment): boolean {
   );
 }
 
+export function showsFullName({ name, lines }: CardLayout): boolean {
+  const shown = lines
+    .filter(({ role }) => role === 'name')
+    .map(({ text }) => text)
+    .join('');
+  return shown.replace(/\s/g, '') === name.replace(/\s/g, '');
+}
+
 /**
  * Everything a layout promises, checked on the finished geometry. Returns one
  * sentence per broken promise.
@@ -133,7 +142,14 @@ export function findProblems(
     check(connector.linkIds.length > 0, `${connector.id} stands for nothing.`);
   }
 
+  /** Only the very last step may cut names, and never on a map that is too large. */
+  const mayCutNames =
+    fitsPage(layout) && layout.smallestNameSize === MIN_NAME_SIZE;
   cards.forEach((card, index) => {
+    check(
+      showsFullName(card) || mayCutNames,
+      `The name on ${card.personId} is cut too early.`
+    );
     for (const other of cards.slice(index + 1)) {
       check(
         !overlaps(card.rect, other.rect),

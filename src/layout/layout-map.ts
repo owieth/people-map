@@ -3,7 +3,12 @@ import { moveCard } from './card';
 import { moveClusterBlock } from './cluster';
 import { createFitter, type Fit } from './fit';
 import { moveSegment } from './geometry';
-import type { FitSuggestion, LayoutMap, LayoutWarning } from './types';
+import type {
+  CardLayout,
+  FitSuggestion,
+  LayoutMap,
+  LayoutWarning,
+} from './types';
 
 /** Suggests only what a trial shows to help, most useful first. */
 function listWarnings(
@@ -68,6 +73,12 @@ function listWarnings(
   return warnings;
 }
 
+function listNameSizes({ lines }: CardLayout): readonly number[] {
+  return lines
+    .filter(({ role }) => role === 'name')
+    .map(({ style }) => style.size);
+}
+
 /** Draws the map as large as the page allows. */
 export const layoutMap: LayoutMap = input => {
   const settings = input.page ?? input.document.page;
@@ -87,6 +98,10 @@ export const layoutMap: LayoutMap = input => {
   const blocks = arrangement.blocks.map(block =>
     moveClusterBlock(block, corner)
   );
+  const cards = [
+    ...tree.cards.map(card => moveCard(card, treeBy)),
+    ...blocks.flatMap(block => block.cards),
+  ];
   return {
     page,
     bounds: {
@@ -94,11 +109,8 @@ export const layoutMap: LayoutMap = input => {
       width: arrangement.width,
       height: arrangement.height,
     },
-    smallestNameSize: step.nameSize,
-    cards: [
-      ...tree.cards.map(card => moveCard(card, treeBy)),
-      ...blocks.flatMap(({ cards }) => cards),
-    ],
+    smallestNameSize: Math.min(step.nameSize, ...cards.flatMap(listNameSizes)),
+    cards,
     connectors: tree.connectors.map(connector => ({
       ...connector,
       segments: connector.segments.map(segment => moveSegment(segment, treeBy)),

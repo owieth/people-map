@@ -39,6 +39,11 @@ function splitLongWord(word: string, fit: Fit): readonly [string, string] {
   ];
 }
 
+/** Whether no word has to be broken to fit in a line. */
+export function keepsWordsWhole(text: string, fit: Fit): boolean {
+  return splitWords(text).every(word => fits(word, fit));
+}
+
 function shorten(text: string, fit: Fit): string {
   const graphemes = [...splitGraphemes(text)];
   while (

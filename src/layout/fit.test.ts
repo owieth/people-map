@@ -18,7 +18,12 @@ import { FIXTURES } from '@/sample/fixtures';
 import { layoutMap } from './layout-map';
 import { fitsPage, MIN_NAME_SIZE } from './page-size';
 import { createScale } from './scale';
-import { createRandomMap, findProblems, findWrongLines } from './testing';
+import {
+  createRandomMap,
+  findProblems,
+  findWrongLines,
+  showsFullName,
+} from './testing';
 import { textMeasurer } from './text-measurer';
 import type { LayoutResult, Rect } from './types';
 
@@ -277,6 +282,55 @@ describe('fitting', () => {
     expect(seen).toContain('fits without 0');
     expect(seen).toContain('too big');
     expect(seen.size).toBeGreaterThan(3);
+  });
+
+  it.each(PAGES)('shows long names in full on $paper $orientation', page => {
+    const document = buildMap(
+      map => addPerson(map, { id: 'a', name: 'Christopher Montgomery-Jones' }),
+      map => addPerson(map, { id: 'b', name: 'Maria del Carmen Hernández' }),
+      map =>
+        addPerson(map, { id: 'c', name: 'Alexandra Papadopoulou-Richardson' }),
+      map =>
+        addParentLink(map, {
+          id: 'ac',
+          parentId: 'a',
+          childId: 'center',
+          type: 'biological',
+        }),
+      map =>
+        addParentLink(map, {
+          id: 'bc',
+          parentId: 'b',
+          childId: 'center',
+          type: 'biological',
+        })
+    );
+    const layout = draw(document, page);
+    expect(layout.cards.every(showsFullName)).toBe(true);
+    expect(layout.smallestNameSize).toBe(page.paper === 'a4' ? 14 : 18);
+  });
+
+  it('cuts names only when the map would not fit otherwise', () => {
+    const createCrowd = (count: number) =>
+      buildMap(
+        ...Array.from(
+          { length: count },
+          (_, index) => (map: MapDocument) =>
+            addPerson(map, {
+              id: `p${index}`,
+              name: 'Alexandra Catherine Papadopoulou-Montgomery-Richardson',
+            })
+        )
+      );
+    const outcomes = new Set<string>();
+    for (let count = 20; count <= 110; count += 5) {
+      const document = createCrowd(count);
+      const layout = draw(document, A4);
+      expect(findProblems({ document }, layout)).toEqual([]);
+      const names = layout.cards.every(showsFullName) ? 'full' : 'cut';
+      outcomes.add(`${names}, ${fitsPage(layout) ? 'fits' : 'too big'}`);
+    }
+    expect([...outcomes]).toEqual(['full, fits', 'cut, fits', 'full, too big']);
   });
 
   it('says what can still help', () => {
