@@ -2,7 +2,6 @@
 
 import {
   useCallback,
-  useMemo,
   useRef,
   useState,
   type DragEvent,
@@ -91,14 +90,16 @@ export function MapView({
     [selectedPersonId]
   );
 
-  const overlayContext = useMemo(
-    () =>
-      viewport && {
-        scale: viewport.scale,
-        toScreen: (point: Point) => toScreen(viewport, point),
-      },
-    [viewport]
-  );
+  const revealElement = (element: Element) => {
+    if (!viewport) return;
+    const box = element.getBoundingClientRect();
+    const corner = pointIn({ clientX: box.left, clientY: box.top });
+    reveal({
+      ...toLayout(viewport, corner),
+      width: box.width / viewport.scale,
+      height: box.height / viewport.scale,
+    });
+  };
 
   const handleClick = (event: MouseEvent) => {
     // A click without a pointer, as from a screen reader, has no detail.
@@ -141,21 +142,6 @@ export function MapView({
     // move the map.
     leftWindowFrom.current =
       document.activeElement === event.target ? event.target : null;
-  };
-
-  const handleOverlayFocus = (event: FocusEvent) => {
-    if (!viewport) return;
-    const box = event.target.getBoundingClientRect();
-    const { x, y } = toLayout(
-      viewport,
-      pointIn({ clientX: box.left, clientY: box.top })
-    );
-    reveal({
-      x,
-      y,
-      width: box.width / viewport.scale,
-      height: box.height / viewport.scale,
-    });
   };
 
   const findDrop = (event: DragEvent) => {
@@ -205,6 +191,23 @@ export function MapView({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
+      {/* First, so the keyboard reaches it before all the cards. */}
+      {viewport && (
+        <MapViewportContext
+          value={{
+            scale: viewport.scale,
+            toScreen: point => toScreen(viewport, point),
+            reveal: revealElement,
+          }}
+        >
+          <div
+            className="pointer-events-none absolute inset-0 z-10 print:hidden"
+            onFocus={event => revealElement(event.target)}
+          >
+            {overlay}
+          </div>
+        </MapViewportContext>
+      )}
       <MapSvg
         layout={layout}
         photos={photos}
@@ -229,19 +232,9 @@ export function MapView({
       {dropTarget === 'empty' && (
         <div className="pointer-events-none absolute inset-2 rounded-lg border-2 border-dashed border-accent" />
       )}
-      {overlayContext && (
-        <MapViewportContext value={overlayContext}>
-          <div
-            className="pointer-events-none absolute inset-0 print:hidden"
-            onFocus={handleOverlayFocus}
-          >
-            {overlay}
-          </div>
-        </MapViewportContext>
-      )}
       <div
         ref={controlsRef}
-        className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap-reverse items-end justify-end gap-2 pt-2 pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] *:pointer-events-auto print:hidden"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-wrap-reverse items-end justify-end gap-2 pt-2 pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] *:pointer-events-auto print:hidden"
       >
         {notice}
         <ZoomControls

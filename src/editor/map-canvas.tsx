@@ -1,16 +1,16 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { type LayoutResult, layoutMap, textMeasurer } from '@/layout';
+import { useCallback, useState } from 'react';
+import type { LayoutResult } from '@/layout';
 import { type MapDrop, MapView } from '@/map-view';
-import { type MapDocument, type PersonId, updatePageSettings } from '@/model';
-import { deriveRelationshipLabels } from '@/relationships';
+import { type PersonId, updatePageSettings } from '@/model';
 import { Button } from '@/ui';
 import { AddPeopleOverlay } from './add-people/add-people-overlay';
 import { useEditorState, useEditorStore } from './editor-context';
 import { focusMap } from './focus-when-shown';
 import { readLayoutNotice } from './layout-notice';
+import { useLayout } from './map-layout';
 
 export function MapCanvas() {
   const store = useEditorStore();
@@ -41,39 +41,10 @@ export function MapCanvas() {
         }
         onSelectPerson={selectPerson}
         onDropFiles={requestPhoto}
-        overlay={<AddPeopleOverlay />}
+        overlay={<AddPeopleOverlay layout={layout} />}
         notice={<LayoutNotice layout={layout} />}
       />
     </>
-  );
-}
-
-/** What the layout reads. The title and the revision move nothing. */
-const LAYOUT_FIELDS = [
-  'centerPersonId',
-  'page',
-  'people',
-  'parentLinks',
-  'partnerLinks',
-  'siblingLinks',
-  'groups',
-  'memberships',
-] as const satisfies readonly (keyof MapDocument)[];
-
-/** Deferred, so typed text appears before a large map is laid out again. */
-function useLayout(): LayoutResult {
-  const latest = useDeferredValue(useEditorState(state => state.document));
-  const [document, setDocument] = useState(latest);
-  if (LAYOUT_FIELDS.some(field => document[field] !== latest[field]))
-    setDocument(latest);
-  return useMemo(
-    () =>
-      layoutMap({
-        document,
-        labels: deriveRelationshipLabels(document),
-        measurer: textMeasurer,
-      }),
-    [document]
   );
 }
 

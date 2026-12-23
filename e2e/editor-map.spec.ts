@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
-import { writeProjectFile } from '../src/project-file/format';
 import { FIXTURES } from '../src/sample/fixtures';
+import { openDocument, openSample } from './open-map';
 import { expect, test } from './test';
 
 const card = (page: Page, name: string) =>
@@ -12,40 +12,15 @@ async function boxOf(page: Page, name: string) {
   return box;
 }
 
-async function openSample(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Open the sample map' }).click();
-  await expect(card(page, 'Clara Whitfield')).toBeVisible();
-}
-
-async function openSixtyPeople(page: Page): Promise<void> {
-  const file = await writeProjectFile({
-    document: {
-      ...FIXTURES.sixtyPeople,
-      page: {
-        ...FIXTURES.sixtyPeople.page,
-        paper: 'a4',
-        orientation: 'portrait',
-      },
-      people: FIXTURES.sixtyPeople.people.map(person => ({
-        ...person,
-        photoId: undefined,
-      })),
+const openSixtyPeople = (page: Page) =>
+  openDocument(page, {
+    ...FIXTURES.sixtyPeople,
+    page: {
+      ...FIXTURES.sixtyPeople.page,
+      paper: 'a4',
+      orientation: 'portrait',
     },
-    photos: new Map(),
   });
-  await page.goto('/');
-  const choosing = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Import a file' }).click();
-  await (
-    await choosing
-  ).setFiles({
-    name: 'sixty.people-map.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(await file.arrayBuffer()),
-  });
-  await expect(page.locator('[data-person-id]')).toHaveCount(60);
-}
 
 test('the map shows labels and photos, and a click selects a person', async ({
   page,
