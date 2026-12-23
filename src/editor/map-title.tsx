@@ -35,7 +35,8 @@ export function MapTitle() {
       error={invalidDraft === undefined ? undefined : 'A map needs a title.'}
       onValueChange={change}
       onBlur={() => {
-        store.endField();
+        if (invalidDraft === undefined) store.endField();
+        else store.revertField();
         setInvalidDraft(undefined);
       }}
     />

@@ -24,6 +24,11 @@ export function recordEdit(
 ): History {
   if (isSame(history.present, document)) return history;
   const joinsStep = field !== null && field === history.openField;
+  const start = history.past.at(-1);
+  // Typing that ends where it began leaves no step behind.
+  if (joinsStep && start && isSame(start, document)) {
+    return revertField(history);
+  }
   return {
     past: joinsStep ? history.past : [...history.past, history.present],
     present: document,
@@ -34,6 +39,18 @@ export function recordEdit(
 
 export function closeField(history: History): History {
   return history.openField === null ? history : { ...history, openField: null };
+}
+
+/** Goes back to the document from before the typing, without a redo. */
+export function revertField(history: History): History {
+  const start = history.past.at(-1);
+  if (history.openField === null || !start) return history;
+  return {
+    past: history.past.slice(0, -1),
+    present: start,
+    future: [],
+    openField: null,
+  };
 }
 
 export function undo(history: History): History {

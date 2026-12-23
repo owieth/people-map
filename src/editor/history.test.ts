@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { renameMap } from '@/model';
 import { buildMap } from '@/model/testing';
-import { closeField, createHistory, recordEdit, redo, undo } from './history';
+import {
+  closeField,
+  createHistory,
+  recordEdit,
+  redo,
+  revertField,
+  undo,
+} from './history';
 
 const document = buildMap();
 const titled = (title: string) => renameMap(document, title);
@@ -55,6 +62,22 @@ describe('history', () => {
     undone = undo(recordEdit(undone, titled('B'), 'title'));
     undone = recordEdit(undone, titled('C'), 'title');
     expect(undo(undone).present.title).toBe('A');
+  });
+
+  it('leaves no step when typing ends where it began', () => {
+    const history = typed('N', 'Ne', document.title);
+    expect(history).toMatchObject({ past: [], openField: null });
+    expect(history.present).toBe(document);
+  });
+
+  it('can take back the typing in the open field only', () => {
+    const history = recordEdit(typed('A'), titled('B'), 'other');
+    expect(revertField(history)).toMatchObject({
+      present: { title: 'A' },
+      future: [],
+    });
+    const left = closeField(history);
+    expect(revertField(left)).toBe(left);
   });
 
   it('ignores an edit that changes nothing', () => {
