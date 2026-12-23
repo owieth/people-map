@@ -16,10 +16,10 @@ async function boxOf(locator: Locator) {
 }
 
 /** On screen, large enough to read, and with nothing on top of it. */
-async function expectRecognisable(page: Page, name: string) {
+async function expectRecognisable(page: Page, name: string, minWidth = 75) {
   await expect
     .poll(async () => (await boxOf(card(page, name))).width)
-    .toBeGreaterThan(75);
+    .toBeGreaterThan(minWidth);
   await expect(card(page, name)).toBeInViewport({ ratio: 1 });
   const covered = await card(page, name).evaluate(element => {
     const { left, top, width, height } = element.getBoundingClientRect();
@@ -179,4 +179,65 @@ test('the note about the page does not cover the selected person', async ({
   await expectRecognisable(page, name);
   await page.getByRole('button', { name: 'Close details' }).click();
   await expect(note).toBeVisible();
+});
+
+test('a person chosen in a zoomed map is not behind the buttons', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openSample(page);
+  const zoomIn = page.getByRole('button', { name: 'Zoom in' });
+  for (let step = 0; step < 3; step += 1) await zoomIn.click();
+  for (const name of ['Clara Whitfield', 'Hannah Whitfield']) {
+    await card(page, name).focus();
+    await page.keyboard.press('Enter');
+    await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText(
+      name
+    );
+    await expectRecognisable(page, name, 56);
+  }
+});
+
+test('choosing the selected person again comes closer again', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openSample(page);
+  const clara = card(page, 'Clara Whitfield');
+  await clara.click();
+  await expectRecognisable(page, 'Clara Whitfield');
+  await page.getByRole('button', { name: 'Show whole map' }).click();
+  await expect.poll(async () => (await boxOf(clara)).width).toBeLessThan(56);
+  await clara.click();
+  await expectRecognisable(page, 'Clara Whitfield');
+});
+
+test.describe('with a finger', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  for (const [width, height] of [
+    [360, 740],
+    [740, 360],
+  ] as const)
+    test(`the middle of a card belongs to the person at ${width} × ${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await openSample(page);
+      const covered = await map(page)
+        .locator('[data-person-id]')
+        .evaluateAll(cards =>
+          cards
+            .filter(card => {
+              const { left, top, width, height } = card.getBoundingClientRect();
+              const hit = document.elementFromPoint(
+                left + width / 2,
+                top + height / 2
+              );
+              return !card.contains(hit);
+            })
+            .map(card => card.getAttribute('aria-label') ?? card.textContent)
+        );
+      expect(covered).toEqual([]);
+    });
 });

@@ -14,7 +14,8 @@ export function connectorPath(segments: readonly Segment[]): string {
     .join('');
 }
 
-const BAND_INNER = 0.64;
+/** Of the radius, from the middle. */
+export const BAND_INNER = 0.64;
 const BAND_OUTER = 0.8;
 
 /** A band across the lower right of a circle, its ends following the edge. */

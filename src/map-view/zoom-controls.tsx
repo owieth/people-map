@@ -37,7 +37,7 @@ function ZoomButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="grid size-10 place-items-center text-ink-muted hover:bg-paper hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+      className="grid size-10 place-items-center text-ink-muted hover:bg-paper hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent pointer-coarse:size-11"
     >
       <Icon aria-hidden className="size-4" />
     </button>

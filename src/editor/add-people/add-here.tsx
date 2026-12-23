@@ -4,6 +4,10 @@ import { NameForm } from './name-form';
 import { buttonOf, nameOf, placeOf, type Target } from './target';
 import type { AddPeople } from './use-add-people';
 
+/** Grows over the heading of its own group, not over the cards of the one above. */
+const AWAY_FROM_CARDS =
+  'pointer-coarse:before:-top-1 pointer-coarse:before:-right-3.5 pointer-coarse:before:-bottom-3.5 pointer-coarse:before:-left-1';
+
 /** A button, or the input it has opened. */
 export function AddHere({
   adding,
@@ -36,6 +40,7 @@ export function AddHere({
       />
     );
   }
+  const isOnCluster = target.kind === 'member' && target.from === 'cluster';
   return (
     <AddButton
       text={text}
@@ -44,6 +49,7 @@ export function AddHere({
       takesFocus={adding.returnTo === buttonOf(target)}
       onBlur={adding.forgetReturn}
       onClick={() => adding.switchTo(target)}
+      className={isOnCluster ? AWAY_FROM_CARDS : undefined}
     />
   );
 }

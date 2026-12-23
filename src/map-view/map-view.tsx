@@ -71,8 +71,17 @@ export function MapView({
   const rectOf = (personId: PersonId | null) => findCard(personId)?.rect;
 
   const controlsRef = useRef<HTMLDivElement>(null);
-  const { size, viewport, zoom, pan, fit, reveal, pointIn, ...pointer } =
-    useViewport(containerRef, controlsRef, layout, selectedPersonId);
+  const {
+    size,
+    viewport,
+    zoom,
+    pan,
+    fit,
+    showSelected,
+    reveal,
+    pointIn,
+    ...pointer
+  } = useViewport(containerRef, controlsRef, layout, selectedPersonId);
   const [focusedPersonId, setFocusedPersonId] = useState<PersonId | null>(null);
   const [dropTarget, setDropTarget] = useState<PersonId | 'empty' | null>(null);
 
@@ -103,6 +112,12 @@ export function MapView({
     });
   };
 
+  const select = (target: EventTarget) => {
+    const personId = personIdOf(target);
+    if (personId !== null && personId === selectedPersonId) showSelected();
+    onSelectPerson(personId);
+  };
+
   const lastClick = useRef({ time: -Infinity, x: 0, y: 0 });
 
   const handleClick = (event: MouseEvent) => {
@@ -120,15 +135,14 @@ export function MapView({
       )
         return;
     }
-    onSelectPerson(personIdOf(event.target));
+    select(event.target);
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
-    const select = () => onSelectPerson(personIdOf(event.target));
     const actions: Partial<Record<string, () => void>> = {
-      Enter: select,
-      ' ': select,
+      Enter: () => select(event.target),
+      ' ': () => select(event.target),
       '+': () => zoom(ZOOM_STEP),
       '=': () => zoom(ZOOM_STEP),
       '-': () => zoom(1 / ZOOM_STEP),

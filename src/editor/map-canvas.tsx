@@ -78,7 +78,7 @@ function LayoutNotice({ layout }: { readonly layout: LayoutResult }) {
           <Button
             variant="quiet"
             size="icon"
-            className="size-9"
+            className="size-9 pointer-coarse:size-11"
             aria-label="Dismiss"
             onClick={() => {
               setDismissedText(text);
