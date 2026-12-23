@@ -18,7 +18,7 @@ import {
   startCrop,
 } from '@/photos';
 import { StorageError, storageErrorText } from '@/storage';
-import { Button, ErrorText, TextField, usePending } from '@/ui';
+import { Button, cn, ErrorText, TextField, usePending } from '@/ui';
 import { useEditorStore } from '../editor-context';
 
 interface PhotoStepProps {
@@ -138,7 +138,14 @@ export function PhotoStep({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form
+      onSubmit={submit}
+      className={cn(
+        'flex flex-col gap-4',
+        cropped &&
+          'short:grid short:grid-cols-[auto_minmax(0,1fr)] short:content-start short:gap-x-6 short:gap-y-2 short:*:col-start-2'
+      )}
+    >
       {readProblem !== undefined && (
         <div className="flex flex-col gap-1.5">
           <p className="truncate font-semibold">{file.name}</p>
