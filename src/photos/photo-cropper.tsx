@@ -24,37 +24,36 @@ export interface PhotoCropperProps {
 /** Moves and zooms a photo behind a round window, as it will look on the map. */
 export function PhotoCropper({ image, crop, onCropChange }: PhotoCropperProps) {
   const hintId = useId();
-  const lastPoint = useRef<{ x: number; y: number } | null>(null);
+  const dragStart = useRef<{ x: number; y: number; crop: Crop } | null>(null);
   const size = { width: image.naturalWidth, height: image.naturalHeight };
   const scale = VIEW_SIZE / crop.size;
 
   /** The photo follows, so the crop goes the other way. */
-  function movePhoto(x: number, y: number) {
-    onCropChange(moveCrop(crop, size, { x: -x / scale, y: -y / scale }));
+  function movePhoto(from: Crop, x: number, y: number) {
+    onCropChange(moveCrop(from, size, { x: -x / scale, y: -y / scale }));
   }
 
   function startDrag(event: PointerEvent<HTMLDivElement>) {
     if (!event.isPrimary || event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    lastPoint.current = { x: event.clientX, y: event.clientY };
+    dragStart.current = { x: event.clientX, y: event.clientY, crop };
   }
 
   function drag(event: PointerEvent<HTMLDivElement>) {
-    const last = lastPoint.current;
-    if (!event.isPrimary || !last) return;
-    lastPoint.current = { x: event.clientX, y: event.clientY };
-    movePhoto(event.clientX - last.x, event.clientY - last.y);
+    const start = dragStart.current;
+    if (!event.isPrimary || !start) return;
+    movePhoto(start.crop, event.clientX - start.x, event.clientY - start.y);
   }
 
   function endDrag() {
-    lastPoint.current = null;
+    dragStart.current = null;
   }
 
   function moveByKey(event: KeyboardEvent) {
     const arrow = ARROWS[event.key];
-    if (!arrow) return;
+    if (!arrow || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
-    movePhoto(...arrow);
+    movePhoto(crop, ...arrow);
   }
 
   return (
@@ -67,8 +66,7 @@ export function PhotoCropper({ image, crop, onCropChange }: PhotoCropperProps) {
         onKeyDown={moveByKey}
         onPointerDown={startDrag}
         onPointerMove={drag}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
+        onLostPointerCapture={endDrag}
         className="relative size-64 cursor-move touch-none overflow-hidden rounded-md bg-line select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         {/* A file from this computer, which next/image cannot load. */}
@@ -77,7 +75,7 @@ export function PhotoCropper({ image, crop, onCropChange }: PhotoCropperProps) {
           src={image.src}
           alt=""
           draggable={false}
-          className="absolute top-0 left-0 max-w-none origin-top-left"
+          className="absolute top-0 left-0 max-w-none origin-top-left bg-white"
           style={{
             width: size.width,
             height: size.height,
