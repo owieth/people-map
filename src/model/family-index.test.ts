@@ -7,7 +7,6 @@ import {
   createFamilyIndex,
   type MapDocument,
   type PartnerLinkType,
-  updatePerson,
 } from '.';
 import { applySteps, buildMap } from './testing';
 
@@ -184,27 +183,22 @@ describe('step family', () => {
   );
 
   it.each([
-    { died: 'ada', link: 'married', expected: [] },
-    { died: 'ada', link: 'widowed', expected: [] },
-    { died: 'ada', link: 'divorced', expected: ['ada'] },
-    { died: 'dad', link: 'widowed', expected: ['ada'] },
+    ['married', []],
+    ['partner', []],
+    ['widowed', ['ada']],
+    ['divorced', ['ada']],
   ] as const)(
-    'with parents $link, a widowed partner counts as $expected when $died died',
-    ({ died, link, expected }) => {
+    'with %s parents, a late partner of one of them gives step-parents %j',
+    (type, expected) => {
       const index = createFamilyIndex(
         buildMap(
           person('dad'),
           person('mum'),
           person('ada'),
-          doc => updatePerson(doc, died, { deceased: true }),
           parentLink('dad', 'center'),
           parentLink('mum', 'center'),
           doc =>
-            addPartnerLink(doc, {
-              id: 'p1',
-              personIds: ['dad', 'mum'],
-              type: link,
-            }),
+            addPartnerLink(doc, { id: 'p1', personIds: ['dad', 'mum'], type }),
           doc =>
             addPartnerLink(doc, {
               id: 'p2',
