@@ -114,12 +114,77 @@ test('the sample map opens and survives a reload with its photos', async ({
   await expect(page.getByText(`${SAMPLE.people.length} people`)).toBeVisible();
 });
 
+test('a slow sample does not get in the way of the next click', async ({
+  page,
+}) => {
+  await createMap(page, 'Robin');
+  let answer = () => {};
+  const answered = new Promise<void>(resolve => {
+    answer = resolve;
+  });
+  await page.route('**/*.webp', async route => {
+    await answered;
+    await route.continue().catch(() => undefined);
+  });
+  await page.getByRole('button', { name: 'Open the sample map' }).click();
+  await mapLink(page, 'Robin’s map').click();
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText('Robin’s map');
+  const loaded = page.waitForResponse('**/*.webp');
+  answer();
+  await loaded;
+  await page.waitForLoadState('networkidle');
+  await expect(heading).toHaveText('Robin’s map');
+  expect(await countRecords(page)).toBe(1);
+});
+
+test('a full disk is announced and the next try works', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    const { add } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.add = () => {
+      IDBObjectStore.prototype.add = add;
+      throw new DOMException('Full', 'QuotaExceededError');
+    };
+  });
+  const name = page.getByLabel('Who is in the middle?');
+  await name.fill('Robin');
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'no space left' })
+  ).toBeVisible();
+  await expect(name).not.toHaveAttribute('aria-invalid', 'true');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Robin’s map'
+  );
+});
+
+test('a failed delete is explained and keeps the map', async ({ page }) => {
+  await createMap(page, 'Robin');
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.delete = () => {
+      throw new DOMException('Broken', 'UnknownError');
+    };
+  });
+  await page.getByRole('button', { name: 'Delete Robin’s map' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toHaveAccessibleDescription(/^1 person · Changed/);
+  const confirm = dialog.getByRole('button', { name: 'Delete map' });
+  await confirm.press('Enter');
+  await expect(dialog.getByRole('alert')).toContainText('not letting the app');
+  await expect(confirm).toBeFocused();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(mapLink(page, 'Robin’s map')).toBeVisible();
+});
+
 test('a map needs a name', async ({ page }) => {
   await page.goto('/');
   const name = page.getByLabel('Who is in the middle?');
   await name.fill('  ');
   await page.getByRole('button', { name: 'Create map' }).click();
   await expect(name).toHaveAccessibleDescription('Enter a name first.');
+  await expect(name).toBeFocused();
   await name.fill('R');
   await expect(page.getByText('Enter a name first.')).toBeHidden();
   expect(await countRecords(page)).toBe(0);
