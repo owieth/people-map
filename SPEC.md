@@ -1,6 +1,6 @@
 # People Map: specification
 
-A website that runs locally and draws a printable one-page map of the people around one person. This file records the decisions that parallel work shares. The GitHub issues carry the detailed scope.
+A website that runs locally and draws a printable one-page map of the people around one person. This file records shared decisions; the GitHub issues carry the detailed scope.
 
 ## Scope
 
@@ -75,18 +75,10 @@ Folders with React components may also import `ui`. Any folder may import `src/c
 
 Exact versions only. All are installed in #2, so parallel branches do not touch the lockfile.
 
-| Package | Why |
-| --- | --- |
-| next, react, react-dom, tailwindcss | the stack |
-| @base-ui/react | accessible dialogs, menus and fields |
-| idb | promises and types for IndexedDB |
-| zod | validation of untrusted files and records |
-| clsx, tailwind-merge | the `cn` class name helper |
-| lucide-react | one consistent icon set, bundled locally |
-| vitest, fake-indexeddb | logic and storage tests in Node |
-| @playwright/test, @axe-core/playwright | browser flows and accessibility checks |
-| fontkit | generates the advance-width table |
-| pdfjs-dist | checks page count, size and fonts of printed PDFs |
+- **Stack:** next, react, react-dom, tailwindcss.
+- **Interface:** @base-ui/react (accessible dialogs, menus, fields), clsx and tailwind-merge (the `cn` helper), lucide-react (one icon set, bundled locally).
+- **Data:** idb (promises and types for IndexedDB), zod (validation of untrusted input).
+- **Tests:** vitest, fake-indexeddb (storage in Node), @playwright/test, @axe-core/playwright (accessibility), pdfjs-dist (page count, size and fonts of printed PDFs), fontkit (generates the advance-width table).
 
 ## Milestones
 
@@ -100,5 +92,5 @@ M0 spec (#1) → M1 foundation (#2 to #5, #7) → M2 layout (#6, #8 to #10) → 
 | Someone with no family link and no group? | An "Others" cluster |
 | Birthday with only a year? | Not supported; it can go in the note |
 | Default paper? | A3 landscape for the sample, A4 landscape for new maps |
-| Which fonts? | Source Serif 4 for names, Source Sans 3 for the rest: readable at 7 pt, wide language coverage, open licence |
-| Which browsers? | Current Chromium and Safari are tested; Firefox should work |
+| Fonts? | Source Serif 4 for names, Source Sans 3 for the rest: readable at 7 pt, many languages, open licence |
+| Browsers? | Chromium and Safari are tested; Firefox should work |
