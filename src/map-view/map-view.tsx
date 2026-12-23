@@ -68,6 +68,16 @@ export function MapView({
   const [focusedPersonId, setFocusedPersonId] = useState<PersonId | null>(null);
   const [dropTarget, setDropTarget] = useState<PersonId | 'empty' | null>(null);
 
+  const leftWindowFrom = useRef<Element | null>(null);
+
+  const findCard = (personId: PersonId | null) =>
+    layout.cards.find(card => card.personId === personId);
+  const rectOf = (personId: PersonId | null) => findCard(personId)?.rect;
+
+  // Removing the focused card sends no blur event.
+  if (focusedPersonId !== null && !findCard(focusedPersonId))
+    setFocusedPersonId(null);
+
   const getCardProps = useCallback<GetCardProps>(
     ({ personId }) => ({
       role: 'button',
@@ -116,11 +126,33 @@ export function MapView({
 
   const handleFocus = (event: FocusEvent) => {
     if (!event.target.matches(':focus-visible')) return;
-    const personId = personIdOf(event.target);
-    const card = layout.cards.find(card => card.personId === personId);
+    const card = findCard(personIdOf(event.target));
     if (!card) return;
     setFocusedPersonId(card.personId);
-    reveal(card.rect);
+    if (leftWindowFrom.current !== event.target) reveal(card.rect);
+  };
+
+  const handleBlur = (event: FocusEvent) => {
+    setFocusedPersonId(null);
+    // Focus stays in place when the whole window loses it. Coming back must not
+    // move the map.
+    leftWindowFrom.current =
+      document.activeElement === event.target ? event.target : null;
+  };
+
+  const handleOverlayFocus = (event: FocusEvent) => {
+    if (!viewport) return;
+    const box = event.target.getBoundingClientRect();
+    const { x, y } = toLayout(
+      viewport,
+      pointIn({ clientX: box.left, clientY: box.top })
+    );
+    reveal({
+      x,
+      y,
+      width: box.width / viewport.scale,
+      height: box.height / viewport.scale,
+    });
   };
 
   const findDrop = (event: DragEvent) => {
@@ -161,13 +193,11 @@ export function MapView({
         }
       : area;
   const scale = viewport?.scale ?? 1;
-  const ringFor = (personId: PersonId | null) =>
-    layout.cards.find(card => card.personId === personId)?.rect;
 
   return (
     <div
       ref={containerRef}
-      className={cn('relative size-full overflow-hidden', className)}
+      className={cn('relative size-full overflow-clip', className)}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -182,27 +212,26 @@ export function MapView({
         onClick={handleClick}
         onKeyDown={handleKeyDown}
         onFocus={handleFocus}
-        onBlur={() => setFocusedPersonId(null)}
+        onBlur={handleBlur}
         {...pointer.handlers}
       >
         <CardRing
           kind="selected"
-          rect={ringFor(selectedPersonId)}
+          rect={rectOf(selectedPersonId)}
           scale={scale}
         />
-        <CardRing
-          kind="focused"
-          rect={ringFor(focusedPersonId)}
-          scale={scale}
-        />
-        <CardRing kind="drop" rect={ringFor(dropTarget)} scale={scale} />
+        <CardRing kind="focused" rect={rectOf(focusedPersonId)} scale={scale} />
+        <CardRing kind="drop" rect={rectOf(dropTarget)} scale={scale} />
       </MapSvg>
       {dropTarget === 'empty' && (
         <div className="pointer-events-none absolute inset-2 rounded-lg border-2 border-dashed border-accent" />
       )}
       {overlayContext && (
         <MapViewportContext value={overlayContext}>
-          <div className="pointer-events-none absolute inset-0 print:hidden">
+          <div
+            className="pointer-events-none absolute inset-0 print:hidden"
+            onFocus={handleOverlayFocus}
+          >
             {overlay}
           </div>
         </MapViewportContext>
