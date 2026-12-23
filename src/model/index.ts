@@ -16,4 +16,5 @@ export * from './operations/links';
 export * from './operations/map';
 export * from './operations/people';
 export { compareByOrder } from './order';
+export { type ParseResult, parseMapDocument } from './parse';
 export * from './types';
