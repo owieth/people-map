@@ -122,11 +122,14 @@ export function createCard(
     weight: 400,
     size: scale.textSize,
   };
+  const isDeceased = person.deceased ?? false;
   const initialsStyle: TextStyle = {
     family: 'sans',
     weight: 600,
-    size: portraitRadius * 0.7,
+    size: portraitRadius * (isDeceased ? 0.6 : 0.7),
   };
+  // Away from the mourning band in the lower right corner.
+  const initialsShift = isDeceased ? -portraitRadius * 0.08 : 0;
 
   let y = cy + portraitRadius + cardPadding * 0.7;
   const lines = getTexts(content).flatMap(([role, text]): TextLine[] => {
@@ -152,7 +155,7 @@ export function createCard(
     ...(relationship ? { relationship } : {}),
     rect: { x: 0, y: 0, width: cardWidth, height: y + cardPadding * 0.8 },
     isCenter,
-    isDeceased: person.deceased ?? false,
+    isDeceased,
     portrait: {
       cx,
       cy,
@@ -161,8 +164,8 @@ export function createCard(
       initials: {
         role: 'initials',
         text: getInitials(person.name),
-        x: cx,
-        baseline: cy + initialsStyle.size * 0.34,
+        x: cx + initialsShift,
+        baseline: cy + initialsStyle.size * 0.34 + initialsShift,
         anchor: 'middle',
         style: initialsStyle,
       },
