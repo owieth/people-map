@@ -7,6 +7,7 @@ import {
   createFamilyIndex,
   type MapDocument,
   type PartnerLinkType,
+  updatePerson,
 } from '.';
 import { applySteps, buildMap } from './testing';
 
@@ -179,6 +180,40 @@ describe('step family', () => {
       const index = withPartner(type);
       expect(index.stepParentsOf('center')).toEqual([]);
       expect(index.stepSiblingsOf('center')).toEqual([]);
+    }
+  );
+
+  it.each([
+    { died: 'ada', link: 'married', expected: [] },
+    { died: 'ada', link: 'widowed', expected: [] },
+    { died: 'ada', link: 'divorced', expected: ['ada'] },
+    { died: 'dad', link: 'widowed', expected: ['ada'] },
+  ] as const)(
+    'with parents $link, a widowed partner counts as $expected when $died died',
+    ({ died, link, expected }) => {
+      const index = createFamilyIndex(
+        buildMap(
+          person('dad'),
+          person('mum'),
+          person('ada'),
+          doc => updatePerson(doc, died, { deceased: true }),
+          parentLink('dad', 'center'),
+          parentLink('mum', 'center'),
+          doc =>
+            addPartnerLink(doc, {
+              id: 'p1',
+              personIds: ['dad', 'mum'],
+              type: link,
+            }),
+          doc =>
+            addPartnerLink(doc, {
+              id: 'p2',
+              personIds: ['dad', 'ada'],
+              type: 'widowed',
+            })
+        )
+      );
+      expect(ids(index.stepParentsOf('center'))).toEqual(expected);
     }
   );
 
