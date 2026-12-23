@@ -8,6 +8,9 @@ import { type BirthdayDraft, readDraft, toDraft } from './birthday-draft';
 import { MONTHS } from './person-names';
 import { useFieldDraft } from './use-field-draft';
 
+const keyOf = (birthday: Birthday | undefined) =>
+  JSON.stringify(birthday ?? null);
+
 const MONTH_OPTIONS = [
   { value: '', label: 'Month' },
   ...MONTHS.map((label, index) => ({ value: String(index + 1), label })),
@@ -22,9 +25,7 @@ export function BirthdayField({
 }) {
   const store = useEditorStore();
   const problemId = useId();
-  const [draft, setDraft] = useFieldDraft<BirthdayDraft>(
-    JSON.stringify(birthday ?? null)
-  );
+  const [draft, setDraft] = useFieldDraft<BirthdayDraft>(keyOf(birthday));
   const [hasLeft, setHasLeft] = useState(false);
   const shown = draft ?? toDraft(birthday);
   const result = readDraft(shown);
@@ -48,7 +49,14 @@ export function BirthdayField({
   function leave(event: FocusEvent<HTMLFieldSetElement>) {
     if (event.currentTarget.contains(event.relatedTarget)) return;
     setHasLeft(true);
-    store.endField();
+    if (result.ok) {
+      store.endField();
+      return;
+    }
+    // On the way to "31", the "3" was already saved.
+    store.revertField();
+    const { people } = store.getState().document;
+    setDraft(shown, keyOf(people.find(({ id }) => id === personId)?.birthday));
   }
 
   return (
@@ -64,12 +72,14 @@ export function BirthdayField({
           placeholder="Day"
           inputMode="numeric"
           maxLength={2}
+          invalid={problem !== undefined}
           value={shown.day}
           onValueChange={day => change({ day })}
         />
         <SelectField
           label="Month"
           labelClassName="sr-only"
+          invalid={problem !== undefined}
           value={shown.month}
           options={MONTH_OPTIONS}
           onChange={month => change({ month })}
@@ -80,6 +90,7 @@ export function BirthdayField({
           placeholder="Year"
           inputMode="numeric"
           maxLength={4}
+          invalid={problem !== undefined}
           value={shown.year}
           onValueChange={year => change({ year })}
         />
@@ -90,7 +101,7 @@ export function BirthdayField({
           role="alert"
           className="mt-1.5 text-sm text-pretty text-danger"
         >
-          {problem} It is not saved yet.
+          {problem} It is not saved.
         </p>
       )}
     </fieldset>
