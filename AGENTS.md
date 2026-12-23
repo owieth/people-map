@@ -30,7 +30,7 @@ A single Next.js app that runs locally and is built as a static export. Read [SP
 
 - **Dependencies:** pnpm only, exact versions, and nothing published in the last seven days (`minimumReleaseAge`). Add a package only when SPEC.md can justify it, with the lockfile in the same commit.
 - **Commits:** conventional commits, atomic, on a branch. Pull requests are merged with a merge commit, never squashed.
-- **Files:** kebab-case names. Unit tests sit next to the code as `*.test.ts`; browser tests are `e2e/*.spec.ts`. `e2e/map-view` serves the map view on its own with Vite, without a build.
+- **Files:** kebab-case names. Unit tests sit next to the code as `*.test.ts`; browser tests are `e2e/*.spec.ts`. `e2e/map-view` serves the map view on its own with Vite, without a build. `e2e/dev-server` only runs with `pnpm test:dev`.
 - **Imports:** `@/<folder>` across folders, relative paths inside one. ESLint enforces the table in SPEC.md; keep both in sync.
 - **Privacy:** no request may leave the app's own address, and no real people in code, tests or issues.
 - **UI:** Base UI primitives, Tailwind tokens from `src/app/globals.css`, and `cn` from `@/ui`.
