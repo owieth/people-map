@@ -91,6 +91,7 @@ export function PhotoCropper({ image, crop, onCropChange }: PhotoCropperProps) {
         min={1}
         max={MAX_ZOOM}
         step={0.1}
+        thumbAlignment="edge"
         onValueChange={zoom => onCropChange(zoomCrop(crop, size, zoom))}
         className="flex w-64 items-center gap-3 text-sm"
       >
