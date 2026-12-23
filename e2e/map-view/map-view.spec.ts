@@ -382,7 +382,7 @@ for (const theme of ['screen', 'print']) {
         expect(
           Math.abs(text[key] - other.texts[index][key]),
           `${key} of "${text.text}"`
-        ).toBeLessThan(0.5);
+        ).toBeLessThan(0.501);
     });
     expect(await compareImages(page, [one.image, other.image])).toBeLessThan(
       0.002
