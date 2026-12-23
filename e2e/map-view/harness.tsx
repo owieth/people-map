@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { LayoutResult } from '@/layout';
+import { layoutMap, textMeasurer, type LayoutResult } from '@/layout';
 import { EXAMPLE_LAYOUT } from '@/layout/example-layout';
 import { MapAnchor, MapSvg, MapView, type PhotoUrls } from '@/map-view';
+import { deriveRelationshipLabels } from '@/relationships';
+import { SAMPLE_PHOTO_URLS } from '@/sample';
+import { FIXTURES } from '@/sample/fixtures';
 
 export interface HarnessEvents {
   selected: (string | null)[];
@@ -19,8 +22,8 @@ const PHOTO = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#8fa89b"/></svg>'
 )}`;
 
-const photos: PhotoUrls = new Map([['photo', PHOTO]]);
-const layout: LayoutResult = {
+const photos: PhotoUrls = new Map([...SAMPLE_PHOTO_URLS, ['photo', PHOTO]]);
+const exampleLayout: LayoutResult = {
   ...EXAMPLE_LAYOUT,
   cards: EXAMPLE_LAYOUT.cards.map(card =>
     card.isDeceased || card.isCenter
@@ -28,6 +31,21 @@ const layout: LayoutResult = {
       : card
   ),
 };
+
+const params = new URLSearchParams(window.location.search);
+const mapName = params.get('map');
+const layout = mapName
+  ? layoutFixture(mapName as keyof typeof FIXTURES)
+  : exampleLayout;
+
+function layoutFixture(name: keyof typeof FIXTURES): LayoutResult {
+  const document = FIXTURES[name];
+  return layoutMap({
+    document,
+    labels: deriveRelationshipLabels(document),
+    measurer: textMeasurer,
+  });
+}
 
 function Screen() {
   const [selected, setSelected] = useState<string | null>(null);
@@ -60,7 +78,7 @@ function Screen() {
 }
 
 window.harness = { selected: [], drops: [] };
-const theme = new URLSearchParams(window.location.search).get('still');
+const theme = params.get('still');
 createRoot(document.getElementById('root') as HTMLElement).render(
   theme === 'screen' || theme === 'print' ? (
     <MapSvg

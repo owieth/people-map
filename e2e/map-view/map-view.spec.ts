@@ -218,6 +218,41 @@ test('has no accessibility problems', async ({ page, harnessUrl }) => {
   expect(violations).toEqual([]);
 });
 
+for (const name of ['sample', 'longNames', 'otherScripts', 'sixtyPeople']) {
+  test(`keeps every text of the ${name} map inside its card`, async ({
+    page,
+    harnessUrl,
+  }) => {
+    await page.goto(`${harnessUrl}?map=${name}&still=print`);
+    await expect(map(page)).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => {}));
+    const { count, outside } = await map(page).evaluate(svg => {
+      const texts = [...svg.querySelectorAll('[data-person-id] text')];
+      return {
+        count: texts.length,
+        outside: texts
+          .filter(text => {
+            const card = text
+              .closest('[data-person-id]')
+              ?.querySelector('rect')
+              ?.getBBox();
+            const box = (text as SVGTextElement).getBBox();
+            return (
+              !card ||
+              box.x < card.x ||
+              box.y < card.y ||
+              box.x + box.width > card.x + card.width ||
+              box.y + box.height > card.y + card.height
+            );
+          })
+          .map(text => text.textContent),
+      };
+    });
+    expect(count).toBeGreaterThan(0);
+    expect(outside).toEqual([]);
+  });
+}
+
 /** Where every text sits, and a screenshot to compare. */
 async function drawStill(browserType: BrowserType, url: string) {
   const browser = await browserType.launch();
@@ -225,7 +260,17 @@ async function drawStill(browserType: BrowserType, url: string) {
     const page = await browser.newPage({ deviceScaleFactor: 2 });
     await page.goto(url);
     await expect(map(page)).toBeVisible();
-    await page.evaluate(() => document.fonts.ready.then(() => {}));
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      const images = [...document.querySelectorAll('image')];
+      await Promise.all(
+        images.map(async ({ href }) => {
+          const photo = new Image();
+          photo.src = href.baseVal;
+          await photo.decode();
+        })
+      );
+    });
     const texts = await map(page).evaluate(svg =>
       [...svg.querySelectorAll('text')].map(text => {
         const { x, y, width, height } = text.getBBox();
@@ -274,13 +319,13 @@ async function compareImages(page: Page, images: Buffer[]) {
 }
 
 for (const theme of ['screen', 'print']) {
-  test(`draws the same ${theme} map in Chromium and WebKit`, async ({
+  test(`draws the same sample map for ${theme} in Chromium and WebKit`, async ({
     page,
     browserName,
     harnessUrl,
   }) => {
     test.skip(browserName !== 'chromium', 'One run compares both browsers.');
-    const url = `${harnessUrl}?still=${theme}`;
+    const url = `${harnessUrl}?map=sample&still=${theme}`;
     const [one, other] = await Promise.all(
       [chromium, webkit].map(browserType => drawStill(browserType, url))
     );
