@@ -103,7 +103,7 @@ export function SaveToFile({
 
   return (
     <div className="flex items-center gap-1">
-      <p className="text-sm whitespace-nowrap text-ink-muted tabular-nums max-lg:sr-only">
+      <p className="text-sm whitespace-nowrap text-ink-muted tabular-nums max-xl:sr-only">
         {status}
       </p>
       <Dialog
@@ -114,7 +114,7 @@ export function SaveToFile({
             <span className="relative">
               <Download aria-hidden className="size-5" />
               {!info.isFileCurrent && (
-                <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-accent lg:hidden" />
+                <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-accent xl:hidden" />
               )}
             </span>
             <span className="max-sm:sr-only">Save to file</span>
