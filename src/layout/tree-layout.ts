@@ -25,8 +25,8 @@ export interface TreeLayout {
   readonly cards: readonly CardLayout[];
   readonly connectors: readonly ConnectorLayout[];
   readonly bounds: Rect;
-  /** The most cards on top of each other. */
-  readonly tallestStack: number;
+  /** How wide the tree is when nothing limits it. */
+  readonly naturalWidth: number;
 }
 
 interface TreeLayoutOptions {
@@ -36,6 +36,8 @@ interface TreeLayoutOptions {
   readonly cards: ReadonlyMap<PersonId, CardLayout>;
   readonly scale: Scale;
   readonly stackSize?: number;
+  /** Whether siblings with different parents may share a column. */
+  readonly isMerged?: boolean;
   readonly maxWidth?: number;
 }
 
@@ -67,6 +69,27 @@ function endKey(source: Source): string {
   return source.join('+');
 }
 
+function findTargetColumns(
+  targets: readonly PersonId[],
+  at: Columns['at']
+): readonly PlacedColumn[] {
+  return [...new Set(targets.flatMap(person => at.get(person) ?? []))];
+}
+
+/** The part of a column that hangs on the line to these people. */
+function findStack(
+  { stacks }: PlacedColumn,
+  targets: readonly PersonId[]
+): Pick<PlacedColumn['stacks'][number], 'personIds' | 'lineX'> {
+  const hanging = new Set(targets);
+  return (
+    stacks.find(({ personIds }) => personIds.some(id => hanging.has(id))) ?? {
+      personIds: [],
+      lineX: 0,
+    }
+  );
+}
+
 function createPins(
   connections: readonly Connection[],
   { at, centerOf }: Columns,
@@ -90,13 +113,10 @@ function createPins(
       const reach = second ? space * 0.35 : reachOf(first);
       return [create('above', endKey(source), home, reach)];
     });
-    const targetColumns = new Set(
-      targets.flatMap(person => at.get(person) ?? [])
-    );
-    const below = [...targetColumns].map(column => {
+    const below = findTargetColumns(targets, at).map(column => {
       const end = column.personIds.join('+');
       return isStack(column)
-        ? create('below', end, column.x, 0)
+        ? create('below', end, column.x + findStack(column, targets).lineX, 0)
         : create('below', end, centerOf(end), reachOf(column));
     });
     return [...above, ...below];
@@ -221,13 +241,14 @@ function alignHeights(
   );
 }
 
-/** Draws the tree, or nothing when it is certainly wider than `maxWidth`. */
+/** Draws the tree, or nothing when it cannot be as narrow as `maxWidth`. */
 export function layoutTree({
   tree,
   connections,
   cards: naturalCards,
   scale,
   stackSize = 1,
+  isMerged = false,
   maxWidth = Infinity,
 }: TreeLayoutOptions): TreeLayout | undefined {
   const columns = createColumns({
@@ -235,10 +256,14 @@ export function layoutTree({
     connections,
     scale,
     stackSize,
+    isMerged,
     widthOf: id => naturalCards.get(id)?.rect.width ?? 0,
   });
   if (measureRows(columns, scale) > maxWidth) return undefined;
-  const rows = placeColumns(columns, connections, scale);
+  const { rows, naturalWidth } = placeColumns(columns, connections, {
+    scale,
+    maxWidth,
+  });
   const sizedCards = alignHeights(rows, naturalCards);
   const at = new Map(
     rows
@@ -333,10 +358,9 @@ export function layoutTree({
           source.length === 2 ? (rowCenters[row - 1] ?? 0) : bottom(card.rect);
         draw(id, { x: pin.x, y: from }, { x: pin.x, y: trackY });
       }
-      const columns = new Set(targets.flatMap(target => at.get(target) ?? []));
-      for (const column of columns) {
+      for (const column of findTargetColumns(targets, at)) {
         const pin = below.find(({ end }) => end === column.personIds.join('+'));
-        const stack = column.personIds.flatMap(
+        const stack = findStack(column, targets).personIds.flatMap(
           person => placedCards.get(person)?.rect ?? []
         );
         const [first, last] = [stack[0], stack.at(-1)];
@@ -392,9 +416,7 @@ export function layoutTree({
   return {
     cards,
     connectors,
-    tallestStack: Math.max(
-      ...rows.flat().map(column => column.personIds.length)
-    ),
+    naturalWidth,
     bounds: unionRects([
       ...cards.map(card => card.rect),
       ...connectors.flatMap(connector => connector.segments.map(segmentRect)),

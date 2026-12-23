@@ -9,7 +9,7 @@ import {
 } from '../src/layout';
 import { deriveRelationshipLabels } from '../src/relationships';
 import { createSampleMap } from '../src/sample/sample-map';
-import { createRandomMap } from '../src/layout/testing';
+import { createWideFamily } from '../src/layout/testing';
 import { openDocument, openSample } from './open-map';
 import { expect, test } from './test';
 
@@ -300,11 +300,7 @@ test('a photo that cannot be read is reported', async ({ page }) => {
 test('a map that is too large, with odd characters, stays inside the margins', async ({
   page,
 }) => {
-  const map = createRandomMap(8, {
-    paper: 'a4',
-    orientation: 'portrait',
-    visibleDetails: [],
-  });
+  const map = createWideFamily(15);
   await openDocument(page, {
     ...map,
     people: map.people.map(person => ({

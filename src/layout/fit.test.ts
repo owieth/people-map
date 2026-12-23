@@ -19,7 +19,13 @@ import { showsFullName } from './card';
 import { layoutMap } from './layout-map';
 import { fitsPage, MIN_NAME_SIZE } from './page-size';
 import { createScale } from './scale';
-import { createRandomMap, findProblems, findWrongLines } from './testing';
+import {
+  createRandomMap,
+  createWideFamily,
+  findLooseEnds,
+  findProblems,
+  findWrongLines,
+} from './testing';
 import { textMeasurer } from './text-measurer';
 import type { LayoutResult, Rect } from './types';
 
@@ -99,6 +105,29 @@ describe.each(PAGES)('on $paper $orientation', { timeout: 30_000 }, page => {
     }
   });
 });
+
+describe.each(PAGES)(
+  'wide families on $paper $orientation',
+  { timeout: 30_000 },
+  page => {
+    it('keep every promise and never have names below 7 pt', () => {
+      let largeCount = 0;
+      for (let seed = 0; seed < 40; seed += 1) {
+        const document = createWideFamily(seed);
+        const layout = draw(document, page);
+        const problems = [
+          ...findProblems({ document }, layout),
+          ...findWrongLines(document, layout),
+          ...findLooseEnds(layout),
+        ];
+        expect(problems, `Seed ${seed}`).toEqual([]);
+        if (!fitsPage(layout)) largeCount += 1;
+      }
+      // Before siblings could share a column, 34 did not fit on A4 portrait.
+      expect(largeCount).toBeLessThanOrEqual(page.paper === 'a4' ? 6 : 0);
+    });
+  }
+);
 
 describe('sixty people', () => {
   it('fit on A3 landscape with readable names and every detail', () => {
@@ -372,7 +401,7 @@ describe('fitting', () => {
   });
 
   it('suggests landscape first when that alone is enough', () => {
-    const document = createRandomMap(8);
+    const document = createWideFamily(15);
     const portrait = draw(document, {
       paper: 'a4',
       orientation: 'portrait',
@@ -391,8 +420,11 @@ describe('fitting', () => {
 
   it('only suggests what helps', () => {
     const seen = new Set<string>();
-    for (const seed of [1, 2, 4, 8]) {
-      const document = createRandomMap(seed);
+    const documents = [
+      ...[1, 2, 4, 8].map(seed => createRandomMap(seed)),
+      ...[15, 61].map(createWideFamily),
+    ];
+    for (const document of documents) {
       for (const orientation of ORIENTATIONS) {
         const page = { ...A4, orientation };
         const layout = draw(document, page);
@@ -401,6 +433,8 @@ describe('fitting', () => {
             if (warning.code !== code) return worst;
             if (warning.code === 'details-dropped')
               return warning.details.length;
+            if (warning.code === 'names-cut')
+              return result.cards.filter(card => !showsFullName(card)).length;
             const { bounds, page: paper } = result;
             return Math.max(
               bounds.width / (paper.width - 2 * paper.margin),
@@ -425,7 +459,7 @@ describe('fitting', () => {
             const after = draw(document, { ...page, ...changes });
             expect(
               problemWith(warning.code, after),
-              `Seed ${seed}: ${warning.code}, ${suggestion}`
+              `${document.title}: ${warning.code}, ${suggestion}`
             ).toBeLessThan(before);
           }
         }
@@ -437,11 +471,13 @@ describe('fitting', () => {
       'details-dropped use-landscape',
       'does-not-fit use-a3',
       'does-not-fit use-landscape',
+      'names-cut use-a3',
+      'names-cut use-landscape',
     ]);
   });
 
   it('brings details back when smaller names made room for them', () => {
-    const layout = draw(FIXTURES.sample, {
+    const layout = draw(createWideFamily(9), {
       paper: 'a4',
       orientation: 'portrait',
     });
