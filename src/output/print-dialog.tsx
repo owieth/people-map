@@ -2,13 +2,20 @@
 
 import { Printer } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { Button, Dialog, DialogClose, usePending } from '@/ui';
+import {
+  Button,
+  Dialog,
+  DialogClose,
+  type DialogProps,
+  usePending,
+} from '@/ui';
 import type { Drawing } from './drawing';
 import { PageFields, type PageFieldsProps } from './page-fields';
 import { ORIENTATION_NAMES, PAPER_NAMES } from './page-names';
 import { usePrintSheet } from './print-sheet';
 
-export interface PrintDialogProps extends PageFieldsProps {
+export interface PrintDialogProps
+  extends PageFieldsProps, Pick<DialogProps, 'attributes'> {
   /** What the user has to know about the map on this page. */
   readonly notice?: ReactNode;
   /** The latest map. Called at the moment of printing. */
@@ -21,6 +28,7 @@ export function PrintDialog({
   onPageChange,
   notice,
   createDrawing,
+  attributes,
 }: PrintDialogProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [, run] = usePending();
@@ -39,6 +47,7 @@ export function PrintDialog({
           </Button>
         }
         title="Print this map"
+        attributes={attributes}
       >
         <PageFields page={page} onPageChange={onPageChange} />
         <p role="status" className="text-sm text-pretty empty:-mt-4">
