@@ -46,6 +46,19 @@ describe('readLayoutNotice', () => {
     expect(notice?.action?.page).toEqual({ orientation: 'landscape' });
   });
 
+  it('says that names were cut before it lists details', () => {
+    const notice = readLayoutNotice({
+      warnings: [
+        { code: 'names-cut', suggestions: ['use-a3'] },
+        { code: 'details-dropped', details: ['job'], suggestions: [] },
+      ],
+    });
+    expect(notice?.text).toBe(
+      'To fit the page, the map shortens long names and leaves out jobs.'
+    );
+    expect(notice?.action?.page).toEqual({ paper: 'a3' });
+  });
+
   it('offers nothing when nothing helps', () => {
     const notice = readLayoutNotice({
       warnings: [{ code: 'does-not-fit', suggestions: [] }],

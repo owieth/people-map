@@ -39,9 +39,15 @@ function splitLongWord(word: string, fit: Fit): readonly [string, string] {
   ];
 }
 
-/** Whether no word has to be broken to fit in a line. */
-export function keepsWordsWhole(text: string, fit: Fit): boolean {
-  return splitWords(text).every(word => fits(word, fit));
+/** The room a text needs so that no word has to be broken. */
+export function measureLongestWord(
+  text: string,
+  { style, measurer }: Pick<Fit, 'style' | 'measurer'>
+): number {
+  return Math.max(
+    0,
+    ...splitWords(text).map(word => measurer.width(word.trimEnd(), style))
+  );
 }
 
 function shorten(text: string, fit: Fit): string {

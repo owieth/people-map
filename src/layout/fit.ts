@@ -86,11 +86,6 @@ function listSteps(
     ...sizes(COMFORTABLE_NAME_SIZE - NAME_SIZE_STEP, MIN_NAME_SIZE).map(
       nameSize => ({ nameSize, dropped: droppable })
     ),
-    ...SHORTENED_NAME_LINES.map(maxNameLines => ({
-      nameSize: MIN_NAME_SIZE,
-      dropped: droppable,
-      maxNameLines,
-    })),
   ];
 }
 
@@ -253,7 +248,10 @@ export function createFitter({
      */
     function restoreDetails(attempt: Attempt, available: Size): Attempt {
       let current = attempt;
-      while (current.step.dropped.length > 0) {
+      while (
+        current.step.dropped.length > 0 &&
+        current.step.maxNameLines === undefined
+      ) {
         const { dropped } = current.step;
         const step = { ...current.step, dropped: dropped.slice(0, -1) };
         const restored = attempts({ available })(step);
@@ -293,11 +291,20 @@ export function createFitter({
       drawing,
     });
 
-    const largest = findFirst(steps, attempts());
+    const tightest = { nameSize: MIN_NAME_SIZE, dropped: droppable };
+    /** Cut names do not always need less room, so they are tried one by one. */
+    function cutNames(): Attempt | undefined {
+      for (const maxNameLines of SHORTENED_NAME_LINES) {
+        const attempt = attempts()({ ...tightest, maxNameLines });
+        if (attempt) return attempt;
+      }
+      return undefined;
+    }
+
+    const largest = findFirst(steps, attempts()) ?? cutNames();
     if (largest) {
       return describe(loosen(unstack(restoreDetails(largest, printable))), 1);
     }
-    const tightest = { nameSize: MIN_NAME_SIZE, dropped: droppable };
     for (let excess = EXCESS_STEP; ; excess *= EXCESS_STEP) {
       const available = {
         width: printable.width * excess,

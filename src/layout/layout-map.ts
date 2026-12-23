@@ -1,5 +1,5 @@
 import type { PageSettings } from '@/model';
-import { moveCard } from './card';
+import { moveCard, showsFullName } from './card';
 import { moveClusterBlock } from './cluster';
 import { createFitter, type Fit } from './fit';
 import { moveSegment } from './geometry';
@@ -10,6 +10,16 @@ import type {
   LayoutWarning,
 } from './types';
 
+/** A page that is too small would need cut names, too. */
+function countCutNames({ excess, drawing }: Fit): number {
+  if (excess > 1) return Infinity;
+  const { tree, arrangement } = drawing;
+  return [
+    ...tree.cards,
+    ...arrangement.blocks.flatMap(({ cards }) => cards),
+  ].filter(card => !showsFullName(card)).length;
+}
+
 /** Suggests only what a trial shows to help, most useful first. */
 function listWarnings(
   current: Fit,
@@ -18,7 +28,9 @@ function listWarnings(
 ): readonly LayoutWarning[] {
   const { excess } = current;
   const { dropped } = current.step;
-  if (excess === 1 && dropped.length === 0) return [];
+  if (excess === 1 && dropped.length === 0 && countCutNames(current) === 0) {
+    return [];
+  }
 
   const pages: { suggestion: FitSuggestion; result: Fit }[] = [];
   if (settings.paper === 'a4') {
@@ -56,6 +68,12 @@ function listWarnings(
     warnings.push({
       code: 'does-not-fit',
       suggestions: listPages(result => result.excess, 1),
+    });
+  }
+  if (excess === 1 && countCutNames(current) > 0) {
+    warnings.push({
+      code: 'names-cut',
+      suggestions: listPages(countCutNames, 0),
     });
   }
   if (dropped.length > 0) {

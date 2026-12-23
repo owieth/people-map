@@ -10,14 +10,16 @@ import type {
   TextRole,
   TextStyle,
 } from './types';
-import { keepsWordsWhole, splitGraphemes, wrapText } from './wrap-text';
+import { measureLongestWord, splitGraphemes, wrapText } from './wrap-text';
 
 const MAX_DETAIL_LINES = 2;
 /** A name of more lines first gets a smaller size or a wider card. */
 const COMFORTABLE_NAME_LINES = 3;
-const NAME_SIZES = [1, 0.92, 0.85];
+/** How much smaller than the other names a long one may be. */
+const SMALLEST_NAME = 0.85;
+const ROUNDING = 0.001;
 /** Less than the centre card, which stays the largest on the map. */
-const CARD_WIDTHS = [1, 1.12, 1.25];
+const MAX_CARD_WIDTH = 1.25;
 const LINE_HEIGHT = 1.2;
 
 const MONTHS = [
@@ -128,34 +130,43 @@ function layoutName(
   const { cardWidth, nameSize } = scale;
   const attempt = (width: number, size: number, maxLines: number) => {
     const style: TextStyle = { family: 'serif', weight: 600, size };
-    const fit = { style, maxWidth: textWidth(width, scale), measurer };
-    const lines = wrapText(name, { ...fit, maxLines });
+    const maxWidth = width - textMargin(scale);
+    const lines = wrapText(name, { style, maxWidth, maxLines, measurer });
+    const longestWord = measureLongestWord(name, { style, measurer });
     return {
       cardWidth: width,
       style,
       lines,
+      longestWord,
       isComfortable:
-        lines.length <= COMFORTABLE_NAME_LINES && keepsWordsWhole(name, fit),
+        lines.length <= COMFORTABLE_NAME_LINES && longestWord <= maxWidth,
     };
   };
   if (maxNameLines !== undefined) {
     return attempt(cardWidth, nameSize, maxNameLines);
   }
-  const sizes = NAME_SIZES.map(factor => nameSize * factor).filter(
-    size => size === nameSize || size >= MIN_NAME_SIZE
+  const smallest = Math.min(
+    nameSize,
+    Math.max(MIN_NAME_SIZE, nameSize * SMALLEST_NAME)
   );
-  const widths = CARD_WIDTHS.map(factor => cardWidth * factor);
-  for (const width of widths) {
-    for (const size of sizes) {
-      const option = attempt(width, size, Infinity);
-      if (option.isComfortable) return option;
-    }
+  const sizes = [nameSize, (nameSize + smallest) / 2, smallest];
+  for (const size of sizes) {
+    const option = attempt(cardWidth, size, Infinity);
+    if (option.isComfortable) return option;
   }
-  return attempt(Math.max(...widths), Math.min(...sizes), Infinity);
+  const widest = cardWidth * MAX_CARD_WIDTH;
+  const { longestWord } = attempt(widest, smallest, Infinity);
+  const wideEnough = Math.max(
+    cardWidth,
+    Math.min(widest, longestWord + textMargin(scale) + ROUNDING)
+  );
+  const option = attempt(wideEnough, smallest, Infinity);
+  return option.isComfortable ? option : attempt(widest, smallest, Infinity);
 }
 
-function textWidth(cardWidth: number, { cardPadding }: Scale): number {
-  return cardWidth - 1.5 * cardPadding;
+/** The space beside the text of a card, on both sides together. */
+function textMargin({ cardPadding }: Scale): number {
+  return 1.5 * cardPadding;
 }
 
 /** A card at the origin, as large as its text needs. */
@@ -192,7 +203,7 @@ export function createCard(
         ? nameLines
         : wrapText(text, {
             style,
-            maxWidth: textWidth(cardWidth, scale),
+            maxWidth: cardWidth - textMargin(scale),
             maxLines: MAX_DETAIL_LINES,
             measurer,
           });
@@ -228,6 +239,14 @@ export function createCard(
     },
     lines,
   };
+}
+
+export function showsFullName({ name, lines }: CardLayout): boolean {
+  const shown = lines
+    .filter(({ role }) => role === 'name')
+    .map(({ text }) => text)
+    .join('');
+  return shown.replace(/\s/g, '') === name.replace(/\s/g, '');
 }
 
 function moveLine(line: TextLine, by: Point): TextLine {
