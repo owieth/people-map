@@ -64,7 +64,7 @@ One store per open map (`editor-store.ts`). Read it with `useEditorState(state =
 
 - **Edits:** `edit(map => …)` applies any number of model operations as one undo step and saves. A broken rule comes back as a `ModelError`, and the map stays as it was.
 - **Typing:** pass `{ field: 'person:<id>:job' }` with each change; it becomes one undo step. On blur call `endField`, or `revertField` when the text is invalid.
-- **Photos:** everything that takes files calls `requestPhoto`, which opens the crop dialog. `addPhoto(blob, change)` stores the result and makes the edit that uses it. `photoUrls` holds the image URLs.
+- **Photos:** everything that takes files calls `requestPhoto`, which opens the crop dialog. `addPhoto(blob, change)` stores the result and makes the edit that uses it. `photoUrls` holds the image URLs. A photo for a person replaces theirs; without a person, each file asks for a name and becomes a new person. The stored JPEG has at most 512 × 512 px and is drawn from pixels, so nothing of the original's metadata remains.
 - **Selection:** `select` a person or the list of groups; not undoable.
 - **Shortcuts** leave text fields and dialogs alone, except a dialog marked with `ALLOW_UNDO`.
 - **Leaving** saves and closes the map. If saving fails, the store stays in memory until the map is opened again (`editor-sessions.ts`).
