@@ -37,7 +37,7 @@ export interface MapSvgProps
   title: string;
   /** The part of the layout to show, in points. The whole page by default. */
   area?: Rect;
-  /** Drawn on top of the map. For the screen only; print and export leave it out. */
+  /** Drawn on top of the map on screen. The PNG export adds its fonts here. */
   children?: ReactNode;
 }
 

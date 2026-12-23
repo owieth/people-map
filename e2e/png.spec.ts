@@ -9,7 +9,8 @@ import {
 } from '../src/layout';
 import { deriveRelationshipLabels } from '../src/relationships';
 import { createSampleMap } from '../src/sample/sample-map';
-import { openSample } from './open-map';
+import { createRandomMap } from '../src/layout/testing';
+import { openDocument, openSample } from './open-map';
 import { expect, test } from './test';
 
 const SAMPLE = createSampleMap('sample');
@@ -163,8 +164,11 @@ async function compare(page: Page, png: Buffer): Promise<Comparison> {
           );
           context.fillStyle = colors[family];
           context.textAlign = 'center';
-          context.font = `${weight} ${size * scale}px ${font}`;
-          context.fillText(line.text, (width / 2) * scale, size * scale);
+          // Like the map: large and scaled down, because Chromium on Linux
+          // rounds the widths of small letters.
+          context.font = `${weight} ${size * 10}px ${font}`;
+          context.scale(scale / 10, scale / 10);
+          context.fillText(line.text, width * 5, size * 10);
           return context;
         };
         return {
@@ -193,6 +197,8 @@ test('the image has every photo and the map fonts', async ({ page }) => {
   await openSample(page);
   const { name, content } = await saveImage(page);
   // WebKit on Linux replaces the space.
+  // 300 dots per inch, for programs that place it at its true size.
+  expect(content.readUInt32BE(content.indexOf('pHYs') + 4)).toBe(11811);
   expect(name).toMatch(/^Clara’s[ _]people\.png$/);
   await expect(dialog(page)).toBeHidden();
 
@@ -207,27 +213,180 @@ test('the image has every photo and the map fonts', async ({ page }) => {
     expect(right, text).toBeLessThan(wrong / 2);
 });
 
-test('the image waits for photos that a browser draws late', async ({
-  page,
-}) => {
-  // Safari can draw an SVG before the photos inside it are decoded.
-  await page.addInitScript(() => {
+/** Hands the first draws of the map to `draw`, or skips them without it. */
+async function changeFirstDraws(page: Page, change: 'skip' | 'no fonts') {
+  await page.addInitScript(change => {
+    const plain = new Map<string, HTMLImageElement>();
+    const { createObjectURL } = URL;
+    URL.createObjectURL = content => {
+      const url = createObjectURL(content);
+      if (content instanceof Blob && content.type === 'image/svg+xml')
+        void content.text().then(svg => {
+          const image = new Image();
+          image.src = createObjectURL(
+            new Blob([svg.replace(/@font-face\{[^}]*\}/g, '')], {
+              type: 'image/svg+xml',
+            })
+          );
+          plain.set(url, image);
+        });
+      return url;
+    };
     const { drawImage } = CanvasRenderingContext2D.prototype;
     let draws = 0;
     CanvasRenderingContext2D.prototype.drawImage = function (
       ...options: unknown[]
     ) {
-      const [source] = options;
+      const [source, ...area] = options;
       const isMap = source instanceof Image && source.naturalWidth > 3000;
       if (isMap) draws += 1;
-      if (!isMap || draws > 6) Reflect.apply(drawImage, this, options);
+      if (!isMap || draws > 6) return Reflect.apply(drawImage, this, options);
+      const image = plain.get(source.src);
+      if (change === 'no fonts' && image?.complete)
+        Reflect.apply(drawImage, this, [image, ...area]);
+    };
+  }, change);
+}
+
+for (const change of ['skip', 'no fonts'] as const)
+  test(`the image waits when the browser draws too early (${change})`, async ({
+    page,
+  }) => {
+    await changeFirstDraws(page, change);
+    await openSample(page);
+    const { content } = await saveImage(page);
+    await expect(dialog(page)).toBeHidden();
+    const { photos, texts } = await compare(page, content);
+    for (const [personId, difference] of Object.entries(photos))
+      expect(difference, personId).toBeLessThan(8);
+    for (const { text, right, wrong } of texts)
+      expect(right, text).toBeLessThan(wrong / 2);
+  });
+
+test('a browser that blurs what it reads still makes the image', async ({
+  page,
+}) => {
+  // Safari does this in private windows, against fingerprinting.
+  await page.addInitScript(() => {
+    const { getImageData } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.getImageData = function (...area) {
+      const image = getImageData.apply(this, area);
+      image.data.forEach((value, index) => {
+        if (index % 4 < 3) image.data[index] = Math.max(0, value - 3);
+      });
+      return image;
     };
   });
   await openSample(page);
   const { content } = await saveImage(page);
-  const { photos } = await compare(page, content);
-  for (const [personId, difference] of Object.entries(photos))
-    expect(difference, personId).toBeLessThan(8);
+  await expect(dialog(page)).toBeHidden();
+  expect(content.readUInt32BE(16)).toBe(4961);
+});
+
+test('a photo that cannot be read is reported', async ({ page }) => {
+  await openSample(page);
+  await page.evaluate(() => {
+    const { decode } = HTMLImageElement.prototype;
+    let count = 0;
+    HTMLImageElement.prototype.decode = function () {
+      count += 1;
+      return count === 1 ? Promise.reject(new Error('No')) : decode.call(this);
+    };
+  });
+  await saveImage(page);
+  await expect(dialog(page)).toContainText('One photo is missing from it');
+});
+
+test('a map that is too large, with odd characters, stays inside the margins', async ({
+  page,
+}) => {
+  const map = createRandomMap(8, {
+    paper: 'a4',
+    orientation: 'portrait',
+    visibleDetails: [],
+  });
+  await openDocument(page, {
+    ...map,
+    people: map.people.map(person => ({
+      ...person,
+      name: `${person.name}\u0001 <&>`,
+    })),
+  });
+  const { content } = await saveImage(page);
+  const ink = await page.evaluate(
+    async url => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      const { naturalWidth: width, naturalHeight: height } = image;
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context?.drawImage(image, 0, 0);
+      const count = (x: number, y: number, w: number, h: number) =>
+        context
+          ?.getImageData(x, y, w, h)
+          .data.filter((value, index) => index % 4 === 0 && value < 250).length;
+      // A little less than 10 mm.
+      const margin = Math.floor((9.5 / 210) * width);
+      return {
+        map: count(margin, margin, width - 2 * margin, height - 2 * margin),
+        margins: [
+          count(0, 0, width, margin),
+          count(0, height - margin, width, margin),
+          count(0, 0, margin, height),
+          count(width - margin, 0, margin, height),
+        ],
+      };
+    },
+    toDataUrl('image/png', content)
+  );
+  expect(ink.map).toBeGreaterThan(10_000);
+  expect(ink.margins).toEqual([0, 0, 0, 0]);
+});
+
+test('leaving the map stops the download', async ({ page }) => {
+  await openSample(page);
+  await page.evaluate(() => {
+    const { toBlob } = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.toBlob = function (...options) {
+      window.addEventListener('finish', () => toBlob.apply(this, options));
+      document.documentElement.dataset.waiting = '';
+    };
+  });
+  let downloads = 0;
+  page.on('download', () => (downloads += 1));
+  await page.getByRole('button', { name: 'Print or image' }).click();
+  await dialog(page).getByRole('button', { name: 'Save image' }).click();
+  await expect(page.locator('html[data-waiting]')).toBeAttached();
+  await page.goBack();
+  await expect(
+    page.getByRole('button', { name: 'Open the sample map' })
+  ).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('finish')));
+  await page.waitForTimeout(1000);
+  expect(downloads).toBe(0);
+});
+
+test('a map that does not draw at full size is drawn smaller', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const { drawImage } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.drawImage = function (
+      ...options: unknown[]
+    ) {
+      const [source] = options;
+      if (!(source instanceof Image && source.naturalWidth > 4500))
+        Reflect.apply(drawImage, this, options);
+    };
+  });
+  await openSample(page);
+  const { content } = await saveImage(page);
+  await expect(dialog(page)).toContainText('It has 250 instead of 300');
+  await expect(dialog(page)).not.toContainText('missing');
+  expect(content.readUInt32BE(16)).toBe(4134);
 });
 
 test('a smaller canvas limit lowers the resolution and says so', async ({

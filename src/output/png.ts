@@ -1,25 +1,22 @@
-import type { LayoutResult, Portrait } from '@/layout';
+import { createCanvas, getDifference, releaseCanvas } from './canvas';
 import { type Drawing, getPaperArea } from './drawing';
-import {
-  type Color,
-  createExportPhotos,
-  type ExportPhoto,
-  getMiddleColor,
-} from './export-photos';
+import { createDrawingCheck, type DrawingCheck } from './drawing-check';
+import { createExportPhotos } from './export-photos';
 import { createFontStyles } from './fonts';
+import { setResolution } from './png-resolution';
 import { createStandaloneSvg } from './standalone-svg';
 
 const POINTS_PER_INCH = 72;
 /** Browsers limit the size of a canvas, and phones have the lowest limit. */
 const RESOLUTIONS = [300, 250, 200, 150, 100] as const;
 export const [BEST_RESOLUTION] = RESOLUTIONS;
+const [LOWEST_RESOLUTION] = RESOLUTIONS.slice(-1);
 
 const MAX_DRAWS = 20;
-const MIN_DRAWS = 3;
 const DRAW_PAUSE_MS = 100;
-/** Per colour channel. JPEG and scaling change colours a little. */
-const COLOR_TOLERANCE = 24;
 const PREVIEW_WIDTH = 480;
+/** Mean difference from white per colour channel. One small card is above it. */
+const BLANK_LIMIT = 0.05;
 
 export interface Png {
   readonly content: Blob;
@@ -27,103 +24,69 @@ export interface Png {
   readonly resolution: number;
   /** Of photos on the map that are not in the image. */
   readonly lostPhotoCount: number;
+  readonly hasMapFonts: boolean;
 }
 
-type Photos = ReadonlyMap<string, ExportPhoto>;
-
-/** Null when this browser cannot make a canvas this large. */
-function createCanvas(width: number, height: number) {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  try {
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    if (!context) return null;
-    // Above the limit, some browsers draw nothing and report no error.
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, width, height);
-    const [red] = context.getImageData(width - 1, height - 1, 1, 1).data;
-    return red === 255 ? { canvas, context } : null;
-  } catch {
-    return null;
-  }
+interface DrawResult {
+  readonly missingPhotoCount: number;
+  readonly hasMapFonts: boolean;
+  /** Nothing of the map is there. */
+  readonly isBlank: boolean;
 }
-
-/** Safari frees the memory of a canvas late unless it is empty. */
-function release(canvas: HTMLCanvasElement): void {
-  canvas.width = 0;
-  canvas.height = 0;
-}
-
-const isAlike = (one: Color, other: Color) =>
-  one.every(
-    (channel, index) => Math.abs(channel - other[index]) < COLOR_TOLERANCE
-  );
-
-function countMissingPhotos(
-  context: CanvasRenderingContext2D,
-  layout: LayoutResult,
-  photos: Photos,
-  scale: number
-): number {
-  const area = getPaperArea(layout);
-  const isMissing = ({ cx, cy, radius, photoId = '' }: Portrait) => {
-    const photo = photos.get(photoId);
-    if (!photo) return false;
-    const middle = getMiddleColor(context, {
-      x: (cx - area.x) * scale,
-      y: (cy - area.y) * scale,
-      side: 2 * radius * scale * 0.88,
-    });
-    return !isAlike(middle, photo.color);
-  };
-  return layout.cards.filter(({ portrait }) => isMissing(portrait)).length;
-}
-
-function readPreview(canvas: HTMLCanvasElement): Uint8ClampedArray {
-  const preview = document.createElement('canvas');
-  preview.width = PREVIEW_WIDTH;
-  preview.height = Math.round((PREVIEW_WIDTH * canvas.height) / canvas.width);
-  const context = preview.getContext('2d', { willReadFrequently: true });
-  if (!context) throw new Error('This browser has no room for a preview.');
-  context.drawImage(canvas, 0, 0, preview.width, preview.height);
-  return context.getImageData(0, 0, preview.width, preview.height).data;
-}
-
-const isSame = (one: Uint8ClampedArray, other: Uint8ClampedArray) =>
-  one.every((value, index) => value === other[index]);
 
 const pause = (milliseconds: number) =>
   new Promise(resolve => setTimeout(resolve, milliseconds));
 
 /**
  * Safari reports an SVG as loaded before the photos and fonts inside it are
- * decoded, and draws it without them. So this draws until every photo is there and
- * nothing changes any more. Resolves with the number of photos still missing.
+ * decoded, and draws it without them. So this draws until all of them are there
+ * and nothing changes any more.
  */
 async function drawCompletely(
   image: HTMLImageElement,
   context: CanvasRenderingContext2D,
-  countMissing: () => number
-): Promise<number> {
-  const { canvas } = context;
-  let previous: Uint8ClampedArray | undefined;
-  for (let count = 1; ; count += 1) {
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const missing = countMissing();
-    const preview = readPreview(canvas);
-    const isSettled = previous !== undefined && isSame(previous, preview);
-    if (missing === 0 && isSettled && count >= MIN_DRAWS) return 0;
-    if (count === MAX_DRAWS) return missing;
-    previous = preview;
-    // Each draw needs the time after the one before.
-    // react-doctor-disable-next-line react-doctor/async-await-in-loop
-    await pause(DRAW_PAUSE_MS);
+  check: DrawingCheck
+): Promise<DrawResult> {
+  const { width, height } = context.canvas;
+  const preview = createCanvas(
+    PREVIEW_WIDTH,
+    Math.round((PREVIEW_WIDTH * height) / width)
+  );
+  if (!preview) throw new Error('This browser has no room for a preview.');
+  const readPreview = () => {
+    const { canvas } = preview;
+    preview.drawImage(context.canvas, 0, 0, canvas.width, canvas.height);
+    return preview.getImageData(0, 0, canvas.width, canvas.height).data;
+  };
+  const blank = readPreview();
+  let previous = blank;
+  try {
+    for (let count = 1; ; count += 1) {
+      context.fillRect(0, 0, width, height);
+      context.drawImage(image, 0, 0, width, height);
+      const current = readPreview();
+      const result = {
+        missingPhotoCount: check.countMissingPhotos(context),
+        hasMapFonts: check.hasMapFonts(context),
+        isBlank: getDifference(current, blank) < BLANK_LIMIT,
+      };
+      const isComplete =
+        !result.isBlank &&
+        result.hasMapFonts &&
+        result.missingPhotoCount === 0 &&
+        getDifference(current, previous) === 0;
+      if (isComplete || count === MAX_DRAWS) return result;
+      previous = current;
+      // Each draw needs the time after the one before.
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop
+      await pause(DRAW_PAUSE_MS);
+    }
+  } finally {
+    releaseCanvas(preview.canvas);
   }
 }
 
-/** The image is only good inside `draw`, because Safari may read it again to draw. */
+/** The image is only good inside `draw`, because Safari may read it again. */
 async function withImage<Result>(
   svg: string,
   draw: (image: HTMLImageElement) => Promise<Result>
@@ -143,43 +106,63 @@ async function withImage<Result>(
 /** The whole page as an image, at the best resolution this browser can make. */
 export async function createPng(drawing: Drawing): Promise<Png> {
   const { layout } = drawing;
-  const photoIds = new Set(
-    layout.cards.flatMap(({ portrait }) => portrait.photoId ?? [])
-  );
+  const { page, cards } = layout;
+  const photoIds = cards.flatMap(({ portrait }) => portrait.photoId ?? []);
   const [fontStyles, photos] = await Promise.all([
     createFontStyles(),
-    createExportPhotos(photoIds, drawing.photos),
+    createExportPhotos(new Set(photoIds), drawing.photos),
   ]);
-  const unreadable = layout.cards.filter(
-    ({ portrait: { photoId } }) => photoId && !photos.has(photoId)
-  ).length;
+  const photoUrls = new Map(
+    [...photos].map(([id, photo]) => [id, photo.dataUrl])
+  );
+
+  /** Null when the browser cannot draw the map at this resolution. */
+  async function draw(resolution: number): Promise<Png | null> {
+    const width = Math.round((page.width * resolution) / POINTS_PER_INCH);
+    const height = Math.round((page.height * resolution) / POINTS_PER_INCH);
+    const context = createCanvas(width, height);
+    if (!context) return null;
+    try {
+      const check = await createDrawingCheck({
+        layout,
+        photos,
+        scale: width / getPaperArea(layout).width,
+      });
+      const svg = createStandaloneSvg({
+        drawing,
+        photos: photoUrls,
+        fontStyles,
+        width,
+        height,
+      });
+      const { isBlank, hasMapFonts, missingPhotoCount } = await withImage(
+        svg,
+        image => drawCompletely(image, context, check)
+      );
+      const isWithoutPhotos =
+        missingPhotoCount > 0 && missingPhotoCount === check.photoCount;
+      if (isBlank || (isWithoutPhotos && resolution > LOWEST_RESOLUTION))
+        return null;
+      const content = await new Promise<Blob | null>(resolve =>
+        context.canvas.toBlob(resolve, 'image/png')
+      );
+      if (!content) return null;
+      return {
+        content: await setResolution(content, resolution),
+        resolution,
+        lostPhotoCount: photoIds.length - check.photoCount + missingPhotoCount,
+        hasMapFonts,
+      };
+    } finally {
+      releaseCanvas(context.canvas);
+    }
+  }
 
   for (const resolution of RESOLUTIONS) {
-    const pixelsPerPoint = resolution / POINTS_PER_INCH;
-    const width = Math.round(layout.page.width * pixelsPerPoint);
-    const height = Math.round(layout.page.height * pixelsPerPoint);
-    const target = createCanvas(width, height);
-    if (!target) continue;
-    const { canvas, context } = target;
-    const svg = createStandaloneSvg({
-      drawing,
-      photos: new Map([...photos].map(([id, { dataUrl }]) => [id, dataUrl])),
-      fontStyles,
-      width,
-      height,
-    });
-    const scale = width / getPaperArea(layout).width;
-    const missing = await withImage(svg, image =>
-      drawCompletely(image, context, () =>
-        countMissingPhotos(context, layout, photos, scale)
-      )
-    );
-    const content = await new Promise<Blob | null>(resolve =>
-      canvas.toBlob(resolve, 'image/png')
-    );
-    release(canvas);
-    if (content)
-      return { content, resolution, lostPhotoCount: unreadable + missing };
+    // Large canvases one after the other, so that memory is enough.
+    // react-doctor-disable-next-line react-doctor/async-await-in-loop
+    const png = await draw(resolution);
+    if (png) return png;
   }
-  throw new Error('This browser cannot make an image of this size.');
+  throw new Error('This browser cannot make an image of this map.');
 }
