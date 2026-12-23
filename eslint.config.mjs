@@ -27,27 +27,56 @@ const ALLOWED_IMPORTS = {
   start: ["model", "storage", "sample", "project-file", "ui"],
   ui: [],
 };
-const PURE_FOLDERS = ["model", "relationships", "layout"];
 const FOLDERS = Object.keys(ALLOWED_IMPORTS).join("|");
 
-function folderRules([folder, allowed]) {
-  const allowedEntry = allowed.length ? `(?!(${allowed.join("|")})$)` : "";
+// Folders that run without a browser, and the only packages they may use.
+const PURE_FOLDER_PACKAGES = { model: ["zod"], relationships: [], layout: [] };
+const TYPE_ONLY_IMPORTS = { layout: ["relationships"] };
+
+const either = (names) => `(${names.join("|")})$`;
+
+function forbiddenImports(folder, allowed) {
+  const allowedFolders = allowed.length ? `(?!${either(allowed)})` : "";
   const patterns = [
     {
-      regex: `^(@/|(\\.\\./)+)${allowedEntry}(${FOLDERS}|app)(/|$)`,
+      regex: `^(@/|(\\./)*(\\.\\./)+)${allowedFolders}(${FOLDERS}|app)(/|$)`,
       message: `src/${folder} may only import the index of: ${allowed.join(", ") || "no other folder"}. See SPEC.md.`,
     },
   ];
-  if (PURE_FOLDERS.includes(folder)) {
+  const packages = PURE_FOLDER_PACKAGES[folder];
+  if (packages) {
+    const allowedPackages = packages.length ? `(?!${either(packages)})` : "";
     patterns.push({
-      regex: "^(react|react-dom|next)(/|$)",
-      message: `src/${folder} must stay free of React and Next.js.`,
+      regex: `^${allowedPackages}([^.@]|@[^/])`,
+      message: `src/${folder} must stay pure. Allowed packages: ${packages.join(", ") || "none"}.`,
     });
   }
+  return patterns;
+}
+
+function folderRules([folder, allowed]) {
+  const patterns = forbiddenImports(folder, allowed);
+  const typeOnly = (TYPE_ONLY_IMPORTS[folder] ?? []).map((name) => ({
+    regex: `^@/${name}$`,
+    allowTypeImports: true,
+    message: `src/${folder} may import only types from src/${name}.`,
+  }));
   return {
     files: [`src/${folder}/**/*.{ts,tsx}`],
     ignores: ["**/*.test.{ts,tsx}"],
-    rules: { "no-restricted-imports": ["error", { patterns }] },
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        { patterns: [...patterns, ...typeOnly] },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        ...patterns.map(({ regex, message }) => ({
+          selector: `ImportExpression[source.value=/${regex.replaceAll("/", "\\/")}/]`,
+          message,
+        })),
+      ],
+    },
   };
 }
 
