@@ -19,24 +19,30 @@ export interface TreePerson {
 }
 
 export interface FamilyTree {
+  readonly centerId: PersonId;
   /** Four rows, each from left to right. Any but the centre row can be empty. */
   readonly rows: readonly (readonly TreePerson[])[];
   /** Relatives without a place in the tree. */
   readonly moreFamily: readonly Person[];
 }
 
-function isFormer({ type }: PartnerLink): boolean {
+function isFormer({ type }: Pick<PartnerLink, 'type'>): boolean {
   return type === 'separated' || type === 'divorced';
 }
 
-/** Current partners first. */
+/** Current partners first, then those who died, then former ones. */
+function rankPartner({ type }: PartnerLink): number {
+  if (type === 'widowed') return 1;
+  return isFormer({ type }) ? 2 : 0;
+}
+
 function sortPartners(
   partners: readonly Relative<PartnerLink>[]
 ): readonly Person[] {
   return partners
     .toSorted(
       (a, b) =>
-        Number(isFormer(a.link)) - Number(isFormer(b.link)) ||
+        rankPartner(a.link) - rankPartner(b.link) ||
         compareByOrder(a.person, b.person)
     )
     .map(({ person }) => person);
@@ -102,32 +108,57 @@ export function createFamilyTree(
     });
   }
 
-  function claimParentsOf(child: Person): readonly Person[] {
-    const parents = claim(
-      sortParents(
-        family.parentsOf(child.id).filter(({ link }) => link.type !== 'step')
-      )
+  /** The two parents in the middle: both birth parents if they are known. */
+  function chooseCouple(
+    parents: readonly Relative<ParentLink>[]
+  ): readonly Person[] {
+    const sorted = sortParents(parents);
+    const [first, second] = sorted;
+    if (!first || !second || sorted.length === 2) return sorted;
+    const adoptive = new Set(
+      parents
+        .filter(({ link }) => link.type === 'adoptive')
+        .map(({ person }) => person)
     );
-    const stepParents = new Set(claim(family.stepParentsOf(child.id)));
-    const takePartnersOf = (person: Person | undefined) => {
-      const partners = person
-        ? sortPartners(family.partnersOf(person.id)).filter(partner =>
-            stepParents.has(partner)
-          )
-        : [];
-      partners.forEach(partner => stepParents.delete(partner));
+    if (adoptive.has(first) === adoptive.has(second)) return [first, second];
+    const partner = sortPartners(family.partnersOf(first.id)).find(person =>
+      adoptive.has(person)
+    );
+    return partner ? [first, partner] : [first];
+  }
+
+  function claimParentsOf(child: Person): readonly Person[] {
+    const links = family
+      .parentsOf(child.id)
+      .filter(
+        ({ person, link }) => link.type !== 'step' && !placed.has(person.id)
+      );
+    const couple = claim(chooseCouple(links));
+    const others = new Set(
+      claim([...sortParents(links), ...family.stepParentsOf(child.id)])
+    );
+    const takePartnersOf = (person: Person) => {
+      const partners = sortPartners(family.partnersOf(person.id)).filter(
+        partner => others.has(partner)
+      );
+      partners.forEach(partner => others.delete(partner));
       return partners;
     };
-    const [first, second, ...others] = parents;
-    if (!first || !second) {
-      const partners = takePartnersOf(first);
-      return [...parents, ...partners, ...stepParents];
+    const [first, second] = couple;
+    const middle = first && second ? sortCouple([first, second]) : couple;
+    const [left, right] = middle;
+    const leftSide = left && right ? takePartnersOf(left).toReversed() : [];
+    const rightSide = middle.slice(-1).flatMap(takePartnersOf);
+    const rest: Person[] = [];
+    for (const person of others) {
+      others.delete(person);
+      const [partner, ...more] = takePartnersOf(person);
+      rest.push(
+        ...(partner ? sortCouple([person, partner]) : [person]),
+        ...more
+      );
     }
-    const [father, mother] = sortCouple([first, second]);
-    const leftSide = takePartnersOf(father).toReversed();
-    const rightSide = takePartnersOf(mother);
-    const more = others.flatMap(parent => [parent, ...takePartnersOf(parent)]);
-    return [...leftSide, father, mother, ...rightSide, ...more, ...stepParents];
+    return [...leftSide, ...middle, ...rightSide, ...rest];
   }
 
   function claimSiblingsOf(person: Person): readonly Person[] {
@@ -203,9 +234,9 @@ export function createFamilyTree(
   const inLaws = mainPartner ? claimParentsOf(mainPartner) : [];
   const partnerSiblings = mainPartner ? claimSiblingsOf(mainPartner) : [];
 
-  // The main partner stands on the right, the next one on the left, and so on.
-  const rightPartners = partners.filter((_, index) => index % 2 === 0);
-  const leftPartners = partners.filter((_, index) => index % 2 === 1);
+  // The main partner stands on the right, everyone else on the left.
+  const rightPartners = partners.slice(0, 1);
+  const leftPartners = partners.slice(1);
   const centerPosition = parentPosition(
     center,
     parents,
@@ -215,8 +246,11 @@ export function createFamilyTree(
   const hasInLaws = inLaws.length + partnerSiblings.length > 0;
   const siblingsOnLeft = hasInLaws
     ? siblings.length
-    : Math.ceil(
-        (siblings.length + rightPartners.length - leftPartners.length) / 2
+    : Math.max(
+        0,
+        Math.ceil(
+          (siblings.length + rightPartners.length - leftPartners.length) / 2
+        )
       );
   const centerRow = [
     ...sortedSiblings.slice(0, siblingsOnLeft),
@@ -242,5 +276,5 @@ export function createFamilyTree(
   const moreFamily = document.people
     .filter(person => relatives.has(person.id) && !placed.has(person.id))
     .sort(compareByOrder);
-  return { rows, moreFamily };
+  return { centerId: center.id, rows, moreFamily };
 }

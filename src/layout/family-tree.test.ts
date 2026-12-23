@@ -196,6 +196,89 @@ describe('createFamilyTree', () => {
     expect(moreFamily).toBe('ex-mother');
   });
 
+  it('keeps all former partners away from the current one', () => {
+    const { rows } = read(
+      buildMap(
+        add('ex1'),
+        add('ex2'),
+        add('partner'),
+        add('in-law'),
+        pair('center', 'ex1', 'divorced'),
+        pair('center', 'ex2', 'separated'),
+        pair('center', 'partner'),
+        siblings('partner', 'in-law')
+      )
+    );
+    expect(rows[2]).toBe('ex2 ex1 center partner in-law');
+  });
+
+  it('prefers the current partner to one who died', () => {
+    const { rows, moreFamily } = read(
+      buildMap(
+        add('late'),
+        add('late-mother'),
+        add('partner'),
+        add('partner-mother'),
+        parent('late-mother', 'late'),
+        parent('partner-mother', 'partner'),
+        pair('center', 'late', 'widowed'),
+        pair('center', 'partner')
+      )
+    );
+    expect(rows[2]).toBe('late center partner');
+    expect(rows[1]).toBe('partner-mother');
+    expect(moreFamily).toBe('late-mother');
+  });
+
+  it('keeps adoptive parents together, next to a birth mother', () => {
+    for (const ids of [
+      ['adoptive-father', 'adoptive-mother'],
+      ['adoptive-mother', 'adoptive-father'],
+    ]) {
+      const { rows } = read(
+        buildMap(
+          ...ids.map(id =>
+            add(id, id === 'adoptive-father' ? 'male' : 'female')
+          ),
+          add('birth-mother', 'female'),
+          parent('birth-mother', 'center'),
+          parent('adoptive-father', 'center', 'adoptive'),
+          parent('adoptive-mother', 'center', 'adoptive'),
+          pair('adoptive-father', 'adoptive-mother')
+        )
+      );
+      expect(rows[1]).toBe('birth-mother adoptive-father adoptive-mother');
+    }
+  });
+
+  it('puts a new partner who adopted the child on the outside', () => {
+    const { rows } = read(
+      buildMap(
+        ...couple,
+        add('wife', 'female'),
+        parent('wife', 'center', 'adoptive'),
+        pair('father', 'mother', 'divorced'),
+        pair('father', 'wife')
+      )
+    );
+    expect(rows[1]).toBe('wife father mother');
+  });
+
+  it('draws no sibling line between half-siblings with a shared parent', () => {
+    const { lines } = read(
+      buildMap(
+        ...couple,
+        add('half'),
+        parent('father', 'half'),
+        siblings('half', 'center')
+      )
+    );
+    expect(lines).toEqual([
+      'parent solid gap: father > half',
+      'parent solid gap: father mother > center',
+    ]);
+  });
+
   it('puts other relatives in "More family" and leaves out everyone else', () => {
     const { rows, moreFamily } = read(
       buildMap(

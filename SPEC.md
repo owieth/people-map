@@ -43,7 +43,7 @@ A pure function of document, labels, page, visible details and text measurer. No
 
 1. **Place** each person once. Family goes in the tree; other relatives in "More family"; everyone else in their primary group; people with neither in "Others". Sort by `order`, then id.
 2. **Tree rows:** grandparents (father's side left, mother's side right), parents, then siblings, centre person (largest card) and partner, then children. The partner's parents and siblings form a small tree on the partner's side. New partners of parents stand on the outside, former partners of the centre person opposite the current one, and their families go in "More family". Rows that are too wide stack siblings on top of each other.
-3. **Connect** relatives with horizontal and vertical segments in the gaps between cards. Lines only join people in the tree.
+3. **Connect** relatives with horizontal and vertical segments in the gaps between cards. Lines only join people in the tree who are in the same row as partners or siblings, or in neighbouring rows as parent and child. Someone with two roles keeps the first, so a grandmother who adopted the centre person stands with the parents and only that line is drawn.
 4. **Cluster** groups around the tree as labelled blocks, without lines.
 5. **Fit:** shrink names to 9 pt, then drop details one at a time (birthday, other groups, location, workplace, job, nickname), then shrink to 7 pt. If it still does not fit, return a layout larger than the page, without overlaps. Dropped details and a map that does not fit each come with a warning that suggests what can still help: landscape, A3 or hiding details.
 
