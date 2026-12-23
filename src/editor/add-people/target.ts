@@ -43,6 +43,16 @@ export function buttonOf(target: Target): string {
   return `member ${target.groupId}`;
 }
 
+/**
+ * The group whose input opened while it was empty. The input stays there when the
+ * group gets its place on the map, and stands for the button of both.
+ */
+export function findFilledGroup(target: Target | null): GroupId | undefined {
+  return target?.kind === 'member' && target.from === 'empty-group'
+    ? target.groupId
+    : undefined;
+}
+
 /** Undo, or a change in the details panel, can remove what a target adds to. */
 export function canAddTo(target: Target, map: MapDocument): boolean {
   switch (target.kind) {

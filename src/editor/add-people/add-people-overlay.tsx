@@ -2,18 +2,12 @@
 
 import type { CardLayout, LayoutResult, Point } from '@/layout';
 import { MapAnchor, type MapAnchorAlignment, useMapViewport } from '@/map-view';
-import { compareByOrder, type GroupId, type PersonId } from '@/model';
+import type { PersonId } from '@/model';
 import { useEditorState } from '../editor-context';
-import { AddButton } from './add-button';
+import { AddHere } from './add-here';
 import { type Relation, relationsToAdd } from './add-person';
-import { NameForm } from './name-form';
-import {
-  buttonOf,
-  nameOf,
-  placeOf,
-  RELATION_NAMES,
-  type Target,
-} from './target';
+import { EmptyGroups } from './empty-groups';
+import { findFilledGroup, RELATION_NAMES } from './target';
 import { type AddPeople, useAddPeople } from './use-add-people';
 
 /** In screen pixels: from here the buttons fit around a card, then their text. */
@@ -52,26 +46,28 @@ export function AddPeopleOverlay({
         {adding.message}
       </p>
       {/* On small screens there is no room around the card. */}
-      <div className="absolute inset-x-0 top-0 z-10 flex max-h-1/2 flex-wrap items-start gap-3 overflow-y-auto p-3 *:pointer-events-auto">
-        {card &&
-          isDocked &&
-          relations.map(relation => (
-            <div key={relation}>
-              <AddRelative
-                adding={adding}
-                card={card}
-                relation={relation}
-                isDocked
-              />
-            </div>
-          ))}
-        <div>
-          <AddHere
-            adding={adding}
-            target={{ kind: 'group' }}
-            text="Group"
-            label="Add group"
-          />
+      <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-3">
+        <div className="flex flex-wrap items-start gap-3 *:pointer-events-auto">
+          {card &&
+            isDocked &&
+            relations.map(relation => (
+              <div key={relation}>
+                <AddRelative
+                  adding={adding}
+                  card={card}
+                  relation={relation}
+                  isDocked
+                />
+              </div>
+            ))}
+          <div>
+            <AddHere
+              adding={adding}
+              target={{ kind: 'group' }}
+              text="Group"
+              label="Add group"
+            />
+          </div>
         </div>
         <EmptyGroups adding={adding} layout={layout} />
       </div>
@@ -105,62 +101,6 @@ export function AddPeopleOverlay({
       )}
     </>
   );
-}
-
-/**
- * The group whose input opened while it was empty. The input stays there when the
- * group gets its place on the map, and stands for the button of both.
- */
-function findFilledGroup(target: Target | null): GroupId | undefined {
-  return target?.kind === 'member' && target.from === 'empty-group'
-    ? target.groupId
-    : undefined;
-}
-
-/**
- * Groups without a block on the map, so each has a "+" for its first person. Not
- * part of the layout: on paper they would only take space.
- */
-function EmptyGroups({
-  adding,
-  layout,
-}: {
-  readonly adding: AddPeople;
-  readonly layout: LayoutResult;
-}) {
-  const { target } = adding;
-  const groups = useEditorState(state => state.document.groups);
-  const drawnIds = new Set(layout.clusters.map(({ groupId }) => groupId));
-  const filledId = findFilledGroup(target);
-  return groups
-    .filter(({ id }) => id === filledId || !drawnIds.has(id))
-    .toSorted(compareByOrder)
-    .map(({ id, name }) => {
-      const add = (
-        <AddHere
-          adding={adding}
-          target={{ kind: 'member', groupId: id, from: 'empty-group' }}
-          text="Person"
-          label={`Add person to ${name}`}
-          showsText={false}
-        />
-      );
-      return id === filledId ? (
-        <div key={id}>{add}</div>
-      ) : (
-        <div
-          key={id}
-          role="group"
-          aria-label={name}
-          className="flex max-w-full items-center gap-2 rounded-lg border border-dashed border-ink-muted bg-paper py-1 pr-1.5 pl-3"
-        >
-          <span className="max-w-40 truncate font-serif text-sm font-semibold text-accent">
-            {name}
-          </span>
-          {add}
-        </div>
-      );
-    });
 }
 
 /** Relatives of friends have no place on the map, so friends get no buttons. */
@@ -289,50 +229,6 @@ function AddRelative({
       text={RELATION_NAMES[relation]}
       label={`Add ${relation} of ${name}`}
       showsText={showsText}
-    />
-  );
-}
-
-/** A button, or the input it has opened. */
-function AddHere({
-  adding,
-  target,
-  text,
-  label,
-  showsText = true,
-}: {
-  readonly adding: AddPeople;
-  readonly target: Target;
-  readonly text: string;
-  readonly label: string;
-  readonly showsText?: boolean;
-}) {
-  const map = useEditorState(state => state.document);
-  const place = placeOf(target);
-  if (adding.target && placeOf(adding.target) === place) {
-    return (
-      <NameForm
-        label={nameOf(adding.target, map)}
-        placeholder={
-          adding.target.kind === 'group' ? 'Name of the group' : 'Name'
-        }
-        name={adding.draft}
-        error={adding.error}
-        onNameChange={adding.type}
-        onSubmit={adding.submit}
-        onCancel={adding.cancel}
-        onLeave={adding.leave}
-      />
-    );
-  }
-  return (
-    <AddButton
-      text={text}
-      label={label}
-      showsText={showsText}
-      takesFocus={adding.returnTo === buttonOf(target)}
-      onBlur={adding.forgetReturn}
-      onClick={() => adding.switchTo(target)}
     />
   );
 }
