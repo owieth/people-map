@@ -22,6 +22,11 @@ export function MapTitle() {
   function change(text: string) {
     const problem = store.edit(map => renameMap(map, text), { field: 'title' });
     setInvalidDraft(problem ? text : undefined);
+    if (problem)
+      store.holdInvalidText({
+        field: 'title',
+        discard: () => setInvalidDraft(undefined),
+      });
   }
 
   return (
@@ -34,11 +39,7 @@ export function MapTitle() {
       value={invalidDraft ?? title}
       error={invalidDraft === undefined ? undefined : 'A map needs a title.'}
       onValueChange={change}
-      onBlur={() => {
-        if (invalidDraft === undefined) store.endField();
-        else store.revertField();
-        setInvalidDraft(undefined);
-      }}
+      onBlur={store.endField}
     />
   );
 }
