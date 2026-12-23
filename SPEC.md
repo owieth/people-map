@@ -31,6 +31,7 @@ A website that runs locally and draws a printable one-page map of the people aro
 | `Membership`  | `personId`, `groupId`, `primary`                                                                                                                                                 |
 
 - **Gender** (female, male, unspecified) is optional. "Maternal grandmother" cannot be derived from links alone. "+ Mother" and "+ Father" set it; without it labels are neutral ("Grandparent", "Sibling").
+- **Half-siblings** share one parent, and the other parent of each is known. It is also enough when their other parent is a step-parent of the person in the middle.
 - **Sibling links:** "+ Mother" and "+ Father" link the new parent to the person and to everyone joined to them by sibling links, as one undo step.
 - **Rules:** no self links, ancestor cycles or duplicate links; exactly one primary group for a person who has groups; the centre person cannot be removed; birthdays are real dates (29 February without a year is valid).
 - **Operations** are pure: document and ids in, new document out, `ModelError` when a rule is broken. Callers create the ids. Removing a person removes their links and memberships.

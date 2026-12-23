@@ -283,17 +283,30 @@ const FAMILIES: readonly [string, Family, Readonly<Record<string, string>>][] =
       { mum: 'Parent', sten: 'Step-parent', lotta: 'Sister' },
     ],
     [
-      'a linked sister with my stepfather as her father is a half-sister',
+      'a sister my mother and stepfather adopted is a half-sister',
       {
         parents: [
           ['mum', 'me'],
-          ['sten', 'lotta'],
+          ['mum', 'lotta', 'adoptive'],
+          ['sten', 'lotta', 'adoptive'],
         ],
         partners: [['mum', 'sten', 'married']],
-        siblings: [['me', 'lotta']],
         female: 'lotta',
       },
       { mum: 'Parent', sten: 'Step-parent', lotta: 'Half-sister' },
+    ],
+    [
+      'a step link proves "half" also after a divorce',
+      {
+        parents: [
+          ['mum', 'me'],
+          ['sten', 'me', 'step'],
+          ['mum', 'lotta'],
+          ['sten', 'lotta', 'unknown'],
+        ],
+        partners: [['mum', 'sten', 'divorced']],
+      },
+      { mum: 'Parent', sten: 'Step-parent', lotta: 'Half-sibling' },
     ],
     [
       'two shared parents make full siblings',
