@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test';
+import { layoutMap, textMeasurer } from '../src/layout';
+import { deriveRelationshipLabels } from '../src/relationships';
 import { FIXTURES } from '../src/sample/fixtures';
 import { createSampleMap } from '../src/sample/sample-map';
 import { openDocument, openSample } from './open-map';
@@ -6,6 +8,11 @@ import { type PdfPage, readPdf } from './pdf';
 import { expect, test } from './test';
 
 const SAMPLE = createSampleMap('sample');
+const LAYOUT = layoutMap({
+  document: SAMPLE,
+  labels: deriveRelationshipLabels(SAMPLE),
+  measurer: textMeasurer,
+});
 const FONTS = ['SourceSans3-Regular', 'SourceSerif4SmText-Semibold'];
 
 /** Like printing from the browser's menu, with its paper set to the wrong size. */
@@ -46,6 +53,21 @@ test.describe('as a PDF', () => {
     for (const person of SAMPLE.people)
       expect(letters(sheet.text)).toContain(letters(person.name));
     expect(sheet.fonts).toEqual(expect.arrayContaining(FONTS));
+    // At its true size, 1 point in the layout is 1 point on paper.
+    let checkedCount = 0;
+    for (const { name, lines } of LAYOUT.cards) {
+      const [line] = lines;
+      const piece = sheet.pieces.find(({ text }) => text === line.text);
+      // Some names come in parts, because of ligatures.
+      if (!piece) continue;
+      checkedCount += 1;
+      const left = line.x - textMeasurer.width(line.text, line.style) / 2;
+      expect(Math.abs(piece.size - line.style.size), name).toBeLessThan(0.1);
+      // Kerning makes a line a little narrower than measured.
+      expect(Math.abs(piece.x - left), name).toBeLessThan(3);
+      expect(Math.abs(piece.baseline - line.baseline), name).toBeLessThan(1);
+    }
+    expect(checkedCount).toBeGreaterThan(10);
     expect(sheet.imageCount).toBe(
       SAMPLE.people.filter(({ photoId }) => photoId).length
     );
@@ -90,7 +112,19 @@ test('the dialog changes the page and prints what it shows', async ({
   page,
 }) => {
   await page.addInitScript(() => {
-    window.print = () => window.dispatchEvent(new Event('beforeprint'));
+    const { decode } = HTMLImageElement.prototype;
+    let pending = 0;
+    HTMLImageElement.prototype.decode = async function () {
+      pending += 1;
+      await decode.call(this);
+      await new Promise(resolve => setTimeout(resolve, 100));
+      pending -= 1;
+    };
+    window.print = () => {
+      window.dispatchEvent(new Event('beforeprint'));
+      // The photos have to be there first.
+      document.documentElement.dataset.printed = `${pending} photos pending`;
+    };
   });
   await openSample(page);
   await openDialog(page);
@@ -105,10 +139,18 @@ test('the dialog changes the page and prints what it shows', async ({
   await dialog.getByRole('button', { name: 'Print' }).click();
 
   const sheet = page.locator('[data-print-sheet] svg');
-  await expect(sheet).toHaveCount(1);
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-printed',
+    '0 photos pending'
+  );
   await page.emulateMedia({ media: 'print' });
   await expect(sheet).toBeVisible();
-  await expect(sheet).toHaveAttribute('width', '210mm');
+  const size = await sheet.boundingBox();
+  expect((size?.width ?? 0) / (size?.height ?? 1)).toBeCloseTo(210 / 297, 2);
+  await expect(sheet.locator('> rect').first()).toHaveAttribute(
+    'fill',
+    '#ffffff'
+  );
   await expect(sheet.getByText('Clara')).toBeVisible();
   await expect(sheet.locator('image').first()).toHaveAttribute(
     'href',
@@ -125,5 +167,43 @@ test('the dialog changes the page and prints what it shows', async ({
   for (let count = 0; count < 3; count += 1) await undo.click();
   await expect(undo).toBeDisabled();
   await openDialog(page);
+  await dialog.getByRole('radio', { name: 'A4' }).click();
+  await expect(dialog).toContainText('A4 landscape');
+  await page.keyboard.press('ControlOrMeta+z');
   await expect(dialog).toContainText('A3 landscape');
+});
+
+test('a browser that ignores the page size still prints the whole map', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium makes PDFs.');
+  await openSample(page);
+  // Draws the sheet, then takes its page rule away.
+  await page.pdf();
+  await page.evaluate(() => {
+    const sheet = document.querySelector('[data-print-sheet] style');
+    if (!sheet) throw new Error('No sheet');
+    const rules = sheet.textContent.replace(/@page[^}]*\}/, '');
+    window.addEventListener('beforeprint', () => {
+      const style = document.querySelector('[data-print-sheet] style');
+      if (style) style.textContent = rules;
+    });
+  });
+  for (const [width, height, margin] of [
+    ['420mm', '297mm', '10mm'],
+    ['297mm', '210mm', '10mm'],
+    ['210mm', '297mm', '0mm'],
+  ]) {
+    const pages = await readPdf(
+      await page.pdf({
+        width,
+        height,
+        margin: { top: margin, right: margin, bottom: margin, left: margin },
+      })
+    );
+    expect(pages).toHaveLength(1);
+    expect(pages[0].text).toContain('Benjamin Turner');
+    expect(pages[0].imageCount).toBe(24);
+  }
 });
