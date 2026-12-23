@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   addGroup,
   addMembership,
+  addParentLink,
+  addPartnerLink,
   addPerson,
   type DetailKey,
   type MapDocument,
   ORIENTATIONS,
   type PageSettings,
+  type Paper,
   PAPERS,
 } from '@/model';
 import { buildMap } from '@/model/testing';
@@ -14,8 +17,10 @@ import { deriveRelationshipLabels } from '@/relationships';
 import { FIXTURES } from '@/sample/fixtures';
 import { layoutMap } from './layout-map';
 import { fitsPage, MIN_NAME_SIZE } from './page-size';
+import { createScale } from './scale';
 import { createRandomMap, findProblems, findWrongLines } from './testing';
 import { textMeasurer } from './text-measurer';
+import type { LayoutResult, Rect } from './types';
 
 const PAGES = PAPERS.flatMap(paper =>
   ORIENTATIONS.map(orientation => ({ paper, orientation }))
@@ -146,6 +151,92 @@ describe('groups', () => {
   });
 });
 
+/** A person with a small family and groups of the given sizes. */
+function createGroups(
+  sizes: readonly number[],
+  page: Partial<PageSettings> = {}
+): MapDocument {
+  return buildMap(
+    map => ({ ...map, page: { ...map.page, visibleDetails: [], ...page } }),
+    ...sizes.flatMap((size, group) => [
+      (map: MapDocument) =>
+        addGroup(map, { id: `g${group}`, name: 'Choir', type: 'club' }),
+      ...Array.from(
+        { length: size },
+        (_, index) => `g${group}-${index}`
+      ).flatMap(id => [
+        (map: MapDocument) => addPerson(map, { id, name: 'Joan Pike' }),
+        (map: MapDocument) => addMembership(map, id, `g${group}`),
+      ]),
+    ])
+  );
+}
+
+describe('arranging groups', () => {
+  it('puts two equal groups on opposite sides of the centre person', () => {
+    const { bounds, cards, clusters } = draw(createGroups([4, 4]));
+    const center = cards.find(({ isCenter }) => isCenter)?.rect;
+    const middle = (rect?: Rect) => (rect ? rect.x + rect.width / 2 : 0);
+    const [left, right] = clusters
+      .map(({ rect }) => middle(rect))
+      .toSorted((a, b) => a - b);
+    expect(left).toBeLessThan(middle(center));
+    expect(right).toBeGreaterThan(middle(center));
+    expect(middle(center)).toBeCloseTo(middle(bounds), 1);
+  });
+
+  it('fits six groups that only fit out of order', () => {
+    const parent = (parentId: string, childId: string) => (map: MapDocument) =>
+      addParentLink(map, {
+        id: `${parentId}-${childId}`,
+        parentId,
+        childId,
+        type: 'biological',
+      });
+    const couple = (first: string, second: string) => (map: MapDocument) =>
+      addPartnerLink(map, {
+        id: `${first}-${second}`,
+        personIds: [first, second],
+        type: 'married',
+      });
+    const relatives = [
+      'spouse',
+      'mother',
+      'father',
+      'sister',
+      'brother',
+      'kid',
+    ];
+    const steps = [
+      ...relatives.map(
+        id => (map: MapDocument) => addPerson(map, { id, name: 'Nell Hale' })
+      ),
+      couple('center', 'spouse'),
+      couple('mother', 'father'),
+      ...['center', 'sister', 'brother'].flatMap(child => [
+        parent('mother', child),
+        parent('father', child),
+      ]),
+      parent('center', 'kid'),
+      parent('spouse', 'kid'),
+    ];
+    const document = steps.reduce(
+      (map, step) => step(map),
+      createGroups([5, 30, 8, 15, 3, 3])
+    );
+    const layout = draw(document, { paper: 'a4', orientation: 'landscape' });
+    expect(fitsPage(layout)).toBe(true);
+  });
+
+  it('stays fast with one large and many small groups', () => {
+    const document = createGroups([300, ...Array<number>(100).fill(1)]);
+    const start = performance.now();
+    draw(document, { paper: 'a4', orientation: 'portrait' });
+    // About 0.3 s on a laptop; minutes when every size is tried everywhere.
+    expect(performance.now() - start).toBeLessThan(10_000);
+  });
+});
+
 describe('fitting', () => {
   it('uses larger names when there is room', () => {
     expect(draw(createFriends(3), A4)).toMatchObject({
@@ -195,7 +286,8 @@ describe('fitting', () => {
       );
     expect(suggestionsFor(150, A4)).toEqual([
       ['does-not-fit', ['use-a3']],
-      ['details-dropped', ['use-a3']],
+      // A3 has no room for details either.
+      ['details-dropped', []],
     ]);
     expect(suggestionsFor(400, { ...A4, paper: 'a3' })).toEqual([
       ['does-not-fit', []],
@@ -207,7 +299,7 @@ describe('fitting', () => {
   });
 
   it('suggests landscape first when that alone is enough', () => {
-    const document = FIXTURES.sixtyPeople;
+    const document = createRandomMap(8);
     const portrait = draw(document, {
       paper: 'a4',
       orientation: 'portrait',
@@ -222,6 +314,92 @@ describe('fitting', () => {
     expect(portrait.warnings).toEqual([
       { code: 'does-not-fit', suggestions: ['use-landscape', 'use-a3'] },
     ]);
+  });
+
+  it('only suggests what helps', () => {
+    const seen = new Set<string>();
+    for (const seed of [1, 2, 4, 8]) {
+      const document = createRandomMap(seed);
+      for (const orientation of ORIENTATIONS) {
+        const page = { ...A4, orientation };
+        const layout = draw(document, page);
+        const problemWith = (code: string, result: LayoutResult) =>
+          result.warnings.reduce((worst, warning) => {
+            if (warning.code !== code) return worst;
+            if (warning.code === 'details-dropped')
+              return warning.details.length;
+            const { bounds, page: paper } = result;
+            return Math.max(
+              bounds.width / (paper.width - 2 * paper.margin),
+              bounds.height / (paper.height - 2 * paper.margin)
+            );
+          }, 0);
+        for (const warning of layout.warnings) {
+          const before = problemWith(warning.code, layout);
+          for (const suggestion of warning.suggestions) {
+            seen.add(`${warning.code} ${suggestion}`);
+            const changes: Partial<PageSettings> =
+              suggestion === 'use-a3'
+                ? { paper: 'a3' }
+                : suggestion === 'use-landscape'
+                  ? { orientation: 'landscape' }
+                  : {
+                      visibleDetails:
+                        warning.code === 'details-dropped'
+                          ? warning.details
+                          : [],
+                    };
+            const after = draw(document, { ...page, ...changes });
+            expect(
+              problemWith(warning.code, after),
+              `Seed ${seed}: ${warning.code}, ${suggestion}`
+            ).toBeLessThan(before);
+          }
+        }
+      }
+    }
+    expect([...seen].sort()).toEqual([
+      'details-dropped hide-details',
+      'details-dropped use-a3',
+      'details-dropped use-landscape',
+      'does-not-fit use-a3',
+      'does-not-fit use-landscape',
+    ]);
+  });
+
+  it('brings details back when smaller names made room for them', () => {
+    const layout = draw(FIXTURES.sample, {
+      paper: 'a4',
+      orientation: 'portrait',
+    });
+    expect(layout.smallestNameSize).toBeLessThan(9);
+    expect(layout.warnings).toEqual([]);
+  });
+
+  it('prefers siblings side by side over the largest names', () => {
+    const { cards } = draw(FIXTURES.linkedSiblings, {
+      paper: 'a4',
+      orientation: 'landscape',
+    });
+    const topOf = (id: string) =>
+      cards.find(({ personId }) => personId === id)?.rect.y;
+    expect(topOf('sister')).toBe(topOf('brother'));
+  });
+
+  it('uses the largest names of each paper', () => {
+    const sizeOn = (paper: Paper) =>
+      draw(FIXTURES.onePerson, { paper }).smallestNameSize;
+    expect([sizeOn('a4'), sizeOn('a3')]).toEqual([14, 18]);
+  });
+
+  it('spreads a small map out', () => {
+    const { cards, smallestNameSize } = draw(createFriends(4), A4);
+    const [one, two] = cards
+      .filter(({ isCenter }) => !isCenter)
+      .toSorted((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x);
+    const gap =
+      (two?.rect.x ?? 0) - (one?.rect.x ?? 0) - (one?.rect.width ?? 0);
+    expect(gap).toBeGreaterThan(createScale(smallestNameSize).cardGap * 1.4);
   });
 
   it('never reports details nobody has or the user has hidden', () => {
@@ -239,7 +417,7 @@ describe('fitting', () => {
     ).toContainEqual({
       code: 'details-dropped',
       details: ['job'],
-      suggestions: ['use-a3'],
+      suggestions: [],
     });
   });
 });
