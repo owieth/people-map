@@ -37,6 +37,13 @@ A website that runs locally and draws a printable one-page map of the people aro
 - **Revision** belongs to storage, which raises it on each save and rejects a stale one. Operations never change it, undo keeps the last saved one, and an import starts at 0.
 - **Untrusted input** goes through one function: migrate by `schemaVersion`, validate the shape, then check the rules.
 
+## Storage (`src/storage`)
+
+- One IndexedDB database with maps and photos. Photos are keyed by map and photo id, so maps never share one. A stored photo never changes; a new crop gets a new id.
+- Undo may need a removed photo, so unused photos are deleted only when no tab has the map open. The editor holds a session (`openMap`) for that.
+- Autosave waits for a short pause, saves at once when the tab is hidden, and owns the revision. A page that is going away cannot finish a save, so the browser asks before closing a tab with unsaved edits.
+- Failures are a `StorageError` with a code; the interface chooses the text.
+
 ## Layout (`src/layout`)
 
 A pure function of document, labels, page, visible details and text measurer. No DOM, clock, randomness or physics. Units are points (1/72 inch), so 7 pt in the layout is 7 pt on paper. Labels are display text only; the layout works out positions from the links itself, using the shared family index in `src/model`.

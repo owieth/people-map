@@ -182,6 +182,35 @@ describe('step family', () => {
     }
   );
 
+  it.each([
+    ['married', []],
+    ['partner', []],
+    ['widowed', ['ada']],
+    ['divorced', ['ada']],
+  ] as const)(
+    'with %s parents, a late partner of one of them gives step-parents %j',
+    (type, expected) => {
+      const index = createFamilyIndex(
+        buildMap(
+          person('dad'),
+          person('mum'),
+          person('ada'),
+          parentLink('dad', 'center'),
+          parentLink('mum', 'center'),
+          doc =>
+            addPartnerLink(doc, { id: 'p1', personIds: ['dad', 'mum'], type }),
+          doc =>
+            addPartnerLink(doc, {
+              id: 'p2',
+              personIds: ['dad', 'ada'],
+              type: 'widowed',
+            })
+        )
+      );
+      expect(ids(index.stepParentsOf('center'))).toEqual(expected);
+    }
+  );
+
   it('includes a step link without a partner link', () => {
     expect(ids(createFamilyIndex(family).stepParentsOf('center'))).toEqual([
       'a',
