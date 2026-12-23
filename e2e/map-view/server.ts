@@ -28,8 +28,9 @@ async function compileStyles(): Promise<string> {
       readFile(join(ROOT, `src/map-view/${name}.tsx`), 'utf8')
     )
   );
+  const page = await readFile(join(__dirname, 'index.html'), 'utf8');
   // Tailwind ignores every word that is not one of its classes.
-  return build(sources.join(' ').split(/[\s"'`]+/));
+  return build([...sources, page].join(' ').split(/[\s"'`]+/));
 }
 
 /**
