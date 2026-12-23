@@ -30,12 +30,15 @@ export interface OutputDialogProps
 function describeProblems({
   resolution,
   lostPhotoCount,
+  hasMapFonts,
 }: Png): string | undefined {
   const problems = [
     resolution < BEST_RESOLUTION &&
       `It has ${resolution} instead of ${BEST_RESOLUTION} dots per inch, because this browser cannot make a larger image.`,
     lostPhotoCount > 0 &&
       `${lostPhotoCount === 1 ? 'One photo is' : `${lostPhotoCount} photos are`} missing from it, because this browser could not read ${lostPhotoCount === 1 ? 'it' : 'them'}.`,
+    !hasMapFonts &&
+      'Its letters look different, because this browser did not use the fonts of the map.',
   ].filter(problem => problem !== false);
   if (problems.length === 0) return undefined;
   return ['The image was saved.', ...problems].join(' ');
