@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffectEvent, useLayoutEffect, useState } from 'react';
 import type { MapDocument } from '@/model';
 import { useEditorState, useEditorStore } from '../editor-context';
 import {
@@ -112,6 +112,40 @@ export function useAddPeople(): AddPeople {
     return problem === undefined;
   }
 
+  /** Like `addDraft`, for when the input does not stay open. */
+  function finishDraft(): boolean {
+    const name = draft.trim();
+    if (!addDraft()) return false;
+    if (target?.kind === 'group' && name !== '')
+      setMessage(`Group ${name} is ready.`);
+    return true;
+  }
+
+  function leave() {
+    if (finishDraft()) close(false);
+  }
+
+  const leaveMap = useEffectEvent(leave);
+  // The editor also saves and asks here, but may do so before the name is added.
+  const leavePage = useEffectEvent((event: Event) => {
+    leave();
+    if (!store.hasUnsavedEdits()) return;
+    void store.flush();
+    event.preventDefault();
+  });
+  // A layout effect, so on the way to another page of the app it runs before the
+  // editor closes the map.
+  useLayoutEffect(() => {
+    const handleLeave = (event: Event) => leavePage(event);
+    window.addEventListener('beforeunload', handleLeave);
+    window.addEventListener('pagehide', handleLeave);
+    return () => {
+      window.removeEventListener('beforeunload', handleLeave);
+      window.removeEventListener('pagehide', handleLeave);
+      leaveMap();
+    };
+  }, []);
+
   return {
     target: isGone ? null : target,
     returnTo,
@@ -124,11 +158,9 @@ export function useAddPeople(): AddPeople {
       else addDraft();
     },
     cancel: () => close(true),
-    leave: () => {
-      if (addDraft()) close(false);
-    },
+    leave,
     switchTo: next => {
-      if (addDraft()) open(next);
+      if (finishDraft()) open(next);
     },
     forgetReturn: () => setReturnTo(null),
   };
