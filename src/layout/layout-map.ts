@@ -5,47 +5,64 @@ import { createFitter, type Fit } from './fit';
 import { moveSegment } from './geometry';
 import type { FitSuggestion, LayoutMap, LayoutWarning } from './types';
 
-/** Whether the first map is easier to read than the second. */
-function isBetter(a: Fit, b: Fit): boolean {
-  if (a.excess !== b.excess) return a.excess < b.excess;
-  if (a.step.dropped.length !== b.step.dropped.length) {
-    return a.step.dropped.length < b.step.dropped.length;
-  }
-  return a.step.nameSize > b.step.nameSize;
-}
-
-function hasWarning({ excess, step }: Fit): boolean {
-  return excess > 1 || step.dropped.length > 0;
-}
-
+/** Suggests only what a trial shows to help, most useful first. */
 function listWarnings(
   current: Fit,
   settings: PageSettings,
   fit: (settings: PageSettings) => Fit
 ): readonly LayoutWarning[] {
-  if (!hasWarning(current)) return [];
-  const pageSuggestions: FitSuggestion[] =
-    settings.paper === 'a4' ? ['use-a3'] : [];
-  if (settings.orientation === 'portrait') {
-    const landscape = fit({ ...settings, orientation: 'landscape' });
-    // Turning the page is easier than finding larger paper, if it is enough.
-    if (!hasWarning(landscape)) pageSuggestions.unshift('use-landscape');
-    else if (isBetter(landscape, current))
-      pageSuggestions.push('use-landscape');
-  }
-  const warnings: LayoutWarning[] = [];
-  if (current.excess > 1) {
-    warnings.push({ code: 'does-not-fit', suggestions: pageSuggestions });
-  }
+  const { excess } = current;
   const { dropped } = current.step;
+  if (excess === 1 && dropped.length === 0) return [];
+
+  const pages: { suggestion: FitSuggestion; result: Fit }[] = [];
+  if (settings.paper === 'a4') {
+    pages.push({
+      suggestion: 'use-a3',
+      result: fit({ ...settings, paper: 'a3' }),
+    });
+  }
+  if (settings.orientation === 'portrait') {
+    pages.push({
+      suggestion: 'use-landscape',
+      result: fit({ ...settings, orientation: 'landscape' }),
+    });
+  }
+  /** `measure` says how much is wrong; `solved` is its value without a problem. */
+  const listPages = (measure: (fit: Fit) => number, solved: number) => {
+    const helpful = pages
+      .filter(({ result }) => measure(result) < measure(current))
+      .map(({ suggestion, result }) => ({
+        suggestion,
+        isEnough: measure(result) === solved,
+      }));
+    // Turning the page is easier than finding larger paper, if it is enough.
+    return helpful
+      .toSorted(
+        (a, b) =>
+          Number(b.suggestion === 'use-landscape' && b.isEnough) -
+          Number(a.suggestion === 'use-landscape' && a.isEnough)
+      )
+      .map(({ suggestion }) => suggestion);
+  };
+
+  const warnings: LayoutWarning[] = [];
+  if (excess > 1) {
+    warnings.push({
+      code: 'does-not-fit',
+      suggestions: listPages(result => result.excess, 1),
+    });
+  }
   if (dropped.length > 0) {
+    const withoutTheRest = fit({ ...settings, visibleDetails: dropped });
+    const isHidingUseful = withoutTheRest.step.dropped.length < dropped.length;
     warnings.push({
       code: 'details-dropped',
       details: dropped,
-      // Hiding one of the details still shown makes room for these.
-      suggestions: current.hasDetailsLeft
-        ? [...pageSuggestions, 'hide-details']
-        : pageSuggestions,
+      suggestions: [
+        ...listPages(result => result.step.dropped.length, 0),
+        ...(isHidingUseful ? (['hide-details'] as const) : []),
+      ],
     });
   }
   return warnings;
