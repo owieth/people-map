@@ -136,7 +136,7 @@ test('the dialog offers what makes a map fit that is too large', async ({
   const names = sheet.pieces.filter(({ text }) =>
     text.split(' ').every(word => words.has(word))
   );
-  expect(names.length).toBeGreaterThan(10);
+  expect(names).toHaveLength(map.people.length);
   expect(Math.min(...names.map(({ size }) => size))).toBeGreaterThan(6.99);
 });
 
