@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2024"],
+    "types": [],
+    "plugins": [],
+    "incremental": false
+  },
+  "include": ["src/model", "src/relationships", "src/layout"],
+  "exclude": ["**/*.test.ts"]
+}
