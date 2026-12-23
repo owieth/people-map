@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { EXAMPLE_LAYOUT } from './example-layout';
-import { createPage, fitsPage, getPageSizeMm, MIN_NAME_SIZE } from './page';
+import {
+  createPage,
+  fitsPage,
+  getPageSizeMm,
+  MIN_NAME_SIZE,
+} from './page-size';
 import type { Point, Rect } from './types';
 
 const { page, bounds, cards, connectors, clusters } = EXAMPLE_LAYOUT;

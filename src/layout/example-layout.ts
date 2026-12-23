@@ -1,4 +1,4 @@
-import { createPage } from './page';
+import { createPage } from './page-size';
 import type { CardLayout, LayoutResult, TextLine } from './types';
 
 function line(
