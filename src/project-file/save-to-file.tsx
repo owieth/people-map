@@ -4,19 +4,16 @@ import { Download } from 'lucide-react';
 import { useState } from 'react';
 import type { MapDocument } from '@/model';
 import { mapStorage, type SaveInfo, StorageError } from '@/storage';
-import { Button, Dialog, DialogClose, ErrorText, usePending } from '@/ui';
+import {
+  Button,
+  Dialog,
+  DialogClose,
+  downloadFile,
+  ErrorText,
+  usePending,
+} from '@/ui';
 import { fileStatusText } from './file-status';
-import { createProjectFile, type ProjectFileDownload } from './transfer';
-
-function download({ name, content }: ProjectFileDownload): void {
-  const url = URL.createObjectURL(content);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  // Safari starts reading the file after the click.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
+import { createProjectFile } from './transfer';
 
 /** Resolves with nothing when the date could not be stored; the file is made anyway. */
 async function markSaved(
@@ -77,7 +74,7 @@ export function SaveToFile({
   async function save(): Promise<string | undefined> {
     const { document, revision } = await saveEdits();
     const file = await createProjectFile(document);
-    download(file);
+    downloadFile(file.name, file.content);
     const lost = file.lostPhotoCount;
     const problems = [
       revision === null &&

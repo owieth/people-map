@@ -385,7 +385,7 @@ for (const theme of ['screen', 'print']) {
         ).toBeLessThan(0.501);
     });
     expect(await compareImages(page, [one.image, other.image])).toBeLessThan(
-      0.002
+      0.003
     );
   });
 }

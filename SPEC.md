@@ -74,6 +74,7 @@ One store per open map (`editor-store.ts`). Read it with `useEditorState(state =
 ## Output (`src/output`)
 
 - **Print** goes through the browser: it prints vectors and saves PDFs. `usePrintSheet` hides everything else on paper and draws `MapSvg` at the moment of printing, so the button and the browser's own menu give the same page. CSS sets the exact page size; browsers that ignore it need the paper chosen by hand, so the dialog names it. The map is as wide as the page instead of a number of millimetres, which Safari enlarges.
+- **PNG** is the same `MapSvg` as a standalone SVG with photos and fonts inside, drawn on a canvas at 300 dots per inch. Above the browser's canvas limit the resolution steps down to 100, and the dialog says so. Safari may draw before photos and fonts are decoded, so the export compares the photos with the drawing and draws again until they are there.
 - **Page settings** in the dialog are ordinary, undoable edits of the map.
 - **A map that is too large** is made smaller until it fits on the one page, and the dialog says so.
 

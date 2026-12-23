@@ -1,2 +1,2 @@
 export type { Drawing } from './drawing';
-export { PrintDialog, type PrintDialogProps } from './print-dialog';
+export { OutputDialog, type OutputDialogProps } from './output-dialog';
