@@ -2,6 +2,7 @@
 
 import { X } from 'lucide-react';
 import {
+  type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
   useLayoutEffect,
@@ -13,8 +14,8 @@ import { useEditorState, useEditorStore } from '../editor-context';
 import {
   focusGroupsButton,
   focusMap,
+  focusPanel,
   focusPerson,
-  focusWhenShown,
   PANEL_TITLE_ID,
 } from '../focus-when-shown';
 import { GroupList } from './group-list';
@@ -65,7 +66,18 @@ function Panel({
   readonly children: ReactNode;
 }) {
   const { select, endField } = useEditorStore();
+  const selection = useEditorState(state => state.selection);
   const panelRef = useRef<HTMLElement>(null);
+  const hasFocus = useRef(false);
+
+  // Selecting the open person again also moves the focus here.
+  useLayoutEffect(focusPanel, [selection]);
+
+  // A change such as an undo can remove the focused control.
+  useLayoutEffect(() => {
+    const { activeElement, body } = window.document;
+    if (hasFocus.current && activeElement === body) focusPanel();
+  });
 
   // Undo can remove the person while the focus is in here.
   useLayoutEffect(() => {
@@ -82,12 +94,28 @@ function Panel({
     select(null);
   }
 
+  function trackFocus({ target, currentTarget }: FocusEvent<HTMLElement>) {
+    hasFocus.current = currentTarget.contains(target);
+  }
+
+  function trackBlur({
+    relatedTarget,
+    currentTarget,
+  }: FocusEvent<HTMLElement>) {
+    hasFocus.current = currentTarget.contains(relatedTarget);
+  }
+
   function closeOnEscape(event: KeyboardEvent<HTMLElement>) {
     const { target, currentTarget } = event;
     if (event.key !== 'Escape' || event.defaultPrevented) return;
+    // This Escape belongs to the keyboard's own suggestions.
+    if (event.nativeEvent.isComposing) return;
     // Lists and dialogs opened from here are drawn elsewhere and close first.
     if (!(target instanceof Element) || !currentTarget.contains(target)) return;
     if (target.getAttribute('aria-expanded') === 'true') return;
+    // The first Escape clears the chosen person.
+    if (target.matches('input[role="combobox"]:not(:placeholder-shown)'))
+      return;
     close();
   }
 
@@ -96,20 +124,23 @@ function Panel({
       ref={panelRef}
       aria-label="Details"
       onKeyDown={closeOnEscape}
+      onFocus={trackFocus}
+      onBlur={trackBlur}
       className="flex max-h-[60dvh] shrink-0 flex-col rounded-t-xl border-t border-line bg-card max-md:shadow-lg md:max-h-none md:w-96 md:rounded-none md:border-t-0 md:border-l"
     >
       <header className="flex items-start gap-2 border-b border-line py-3 pr-2 pl-5">
         <div className="min-w-0 flex-1 py-1.5">
           <h2
             id={PANEL_TITLE_ID}
-            ref={focusWhenShown}
             tabIndex={-1}
-            className="font-serif text-xl font-semibold text-balance wrap-anywhere focus:outline-none"
+            className="line-clamp-2 font-serif text-xl font-semibold text-balance wrap-anywhere focus:outline-none"
           >
             {title}
           </h2>
           {subtitle !== undefined && (
-            <p className="text-sm wrap-anywhere text-ink-muted">{subtitle}</p>
+            <p className="line-clamp-2 text-sm wrap-anywhere text-ink-muted">
+              {subtitle}
+            </p>
           )}
         </div>
         <Button
@@ -121,7 +152,7 @@ function Panel({
           <X aria-hidden className="size-5" />
         </Button>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      <div className="relative flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         {children}
       </div>
     </aside>

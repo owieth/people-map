@@ -12,8 +12,8 @@ export function focusWhenShown(element: HTMLElement | null): void {
 /** Returns the focus to a person on the map, or to the map itself. */
 export function focusPerson(personId: PersonId): void {
   const map = document.getElementById(MAP_ELEMENT_ID);
-  const card = map?.querySelector<HTMLElement | SVGElement>(
-    `[data-person-id="${CSS.escape(personId)}"]`
+  const card = map?.querySelector<SVGElement>(
+    `[data-person-id="${CSS.escape(personId)}"] [tabindex]`
   );
   (card ?? map)?.focus();
 }
