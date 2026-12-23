@@ -1,11 +1,11 @@
 import type { FitSuggestion, LayoutResult, LayoutWarning } from '@/layout';
-import { type DetailKey, type MapDocument, updatePageSettings } from '@/model';
+import type { DetailKey, PageSettings } from '@/model';
 
 export interface LayoutNotice {
   readonly text: string;
   readonly action?: {
     readonly label: string;
-    readonly change: (document: MapDocument) => MapDocument;
+    readonly page: Partial<PageSettings>;
   };
 }
 
@@ -18,6 +18,16 @@ const DETAIL_NAMES: Readonly<Record<DetailKey, string>> = {
   groups: 'other groups',
 };
 
+const ACTIONS: Readonly<Record<FitSuggestion, LayoutNotice['action']>> = {
+  'use-landscape': {
+    label: 'Turn the page sideways',
+    page: { orientation: 'landscape' },
+  },
+  'use-a3': { label: 'Use A3 paper', page: { paper: 'a3' } },
+  // Only the user knows which of the details still shown matters less.
+  'hide-details': undefined,
+};
+
 const listFormat = new Intl.ListFormat('en', { type: 'conjunction' });
 
 function describe(warning: LayoutWarning): string {
@@ -27,34 +37,6 @@ function describe(warning: LayoutWarning): string {
   return `To fit the page, the map leaves out ${listFormat.format(names)}.`;
 }
 
-function createAction(
-  suggestion: FitSuggestion,
-  dropped: ReadonlySet<DetailKey>
-): LayoutNotice['action'] {
-  switch (suggestion) {
-    case 'use-landscape':
-      return {
-        label: 'Turn the page sideways',
-        change: map => updatePageSettings(map, { orientation: 'landscape' }),
-      };
-    case 'use-a3':
-      return {
-        label: 'Use A3 paper',
-        change: map => updatePageSettings(map, { paper: 'a3' }),
-      };
-    case 'hide-details':
-      return {
-        label: 'Always leave them out',
-        change: map =>
-          updatePageSettings(map, {
-            visibleDetails: map.page.visibleDetails.filter(
-              detail => !dropped.has(detail)
-            ),
-          }),
-      };
-  }
-}
-
 /** The most serious warning in plain words, with the one step that helps most. */
 export function readLayoutNotice({
   warnings,
@@ -62,14 +44,9 @@ export function readLayoutNotice({
   const warning =
     warnings.find(({ code }) => code === 'does-not-fit') ?? warnings[0];
   if (!warning) return null;
-  const dropped = new Set(
-    warnings.flatMap(entry =>
-      entry.code === 'details-dropped' ? entry.details : []
-    )
-  );
   const [suggestion] = warning.suggestions;
   return {
     text: describe(warning),
-    action: suggestion && createAction(suggestion, dropped),
+    action: suggestion && ACTIONS[suggestion],
   };
 }
