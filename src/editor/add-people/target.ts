@@ -14,8 +14,8 @@ export type Target =
   | {
       readonly kind: 'member';
       readonly groupId: GroupId;
-      /** Opened from "+ Group", so the input stays there. */
-      readonly isNewGroup: boolean;
+      /** Where the input opened. It stays there when the group moves. */
+      readonly from: 'new-group' | 'empty-group' | 'cluster';
     };
 
 export const RELATION_NAMES: Readonly<Record<Relation, string>> = {
@@ -26,10 +26,20 @@ export const RELATION_NAMES: Readonly<Record<Relation, string>> = {
   child: 'Child',
 };
 
-/** The button a target belongs to, which its input replaces while it is open. */
+/** Where the input of a target opens, in place of a button. */
 export function placeOf(target: Target): string {
+  if (target.kind === 'member' && target.from === 'empty-group')
+    return `empty ${target.groupId}`;
+  return buttonOf(target);
+}
+
+/**
+ * The button that takes the focus back. An empty group and its later cluster
+ * count as the same one, because only one of them is there.
+ */
+export function buttonOf(target: Target): string {
   if (target.kind === 'relative') return target.relation;
-  if (target.kind === 'group' || target.isNewGroup) return 'group';
+  if (target.kind === 'group' || target.from === 'new-group') return 'group';
   return `member ${target.groupId}`;
 }
 

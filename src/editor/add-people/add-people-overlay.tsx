@@ -2,12 +2,18 @@
 
 import type { CardLayout, LayoutResult, Point } from '@/layout';
 import { MapAnchor, type MapAnchorAlignment, useMapViewport } from '@/map-view';
-import type { PersonId } from '@/model';
+import { compareByOrder, type GroupId, type PersonId } from '@/model';
 import { useEditorState } from '../editor-context';
 import { AddButton } from './add-button';
 import { type Relation, relationsToAdd } from './add-person';
 import { NameForm } from './name-form';
-import { nameOf, placeOf, RELATION_NAMES, type Target } from './target';
+import {
+  buttonOf,
+  nameOf,
+  placeOf,
+  RELATION_NAMES,
+  type Target,
+} from './target';
 import { type AddPeople, useAddPeople } from './use-add-people';
 
 /** In screen pixels: from here the buttons fit around a card, then their text. */
@@ -38,13 +44,15 @@ export function AddPeopleOverlay({
   const isOnMap = map.people.some(({ id }) => id === personId);
   const relations = card && isOnMap ? relationsToAdd(map, personId) : [];
 
+  const filledId = findFilledGroup(target);
+
   return (
     <>
       <p role="status" className="sr-only">
         {adding.message}
       </p>
       {/* On small screens there is no room around the card. */}
-      <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-3 *:pointer-events-auto">
+      <div className="absolute inset-x-0 top-0 z-10 flex max-h-1/2 flex-wrap items-start gap-3 overflow-y-auto p-3 *:pointer-events-auto">
         {card &&
           isDocked &&
           relations.map(relation => (
@@ -65,6 +73,7 @@ export function AddPeopleOverlay({
             label="Add group"
           />
         </div>
+        <EmptyGroups adding={adding} layout={layout} />
       </div>
       {card && !isDocked && (
         <AddAroundCard
@@ -76,7 +85,8 @@ export function AddPeopleOverlay({
       )}
       {layout.clusters.map(
         ({ groupId, name, rect }) =>
-          groupId !== undefined && (
+          groupId !== undefined &&
+          groupId !== filledId && (
             <MapAnchor
               key={groupId}
               at={{ x: rect.x + rect.width, y: rect.y }}
@@ -85,7 +95,7 @@ export function AddPeopleOverlay({
             >
               <AddHere
                 adding={adding}
-                target={{ kind: 'member', groupId, isNewGroup: false }}
+                target={{ kind: 'member', groupId, from: 'cluster' }}
                 text="Person"
                 label={`Add person to ${name}`}
                 showsText={false}
@@ -95,6 +105,62 @@ export function AddPeopleOverlay({
       )}
     </>
   );
+}
+
+/**
+ * The group whose input opened while it was empty. The input stays there when the
+ * group gets its place on the map, and stands for the button of both.
+ */
+function findFilledGroup(target: Target | null): GroupId | undefined {
+  return target?.kind === 'member' && target.from === 'empty-group'
+    ? target.groupId
+    : undefined;
+}
+
+/**
+ * Groups without a block on the map, so each has a "+" for its first person. Not
+ * part of the layout: on paper they would only take space.
+ */
+function EmptyGroups({
+  adding,
+  layout,
+}: {
+  readonly adding: AddPeople;
+  readonly layout: LayoutResult;
+}) {
+  const { target } = adding;
+  const groups = useEditorState(state => state.document.groups);
+  const drawnIds = new Set(layout.clusters.map(({ groupId }) => groupId));
+  const filledId = findFilledGroup(target);
+  return groups
+    .filter(({ id }) => id === filledId || !drawnIds.has(id))
+    .toSorted(compareByOrder)
+    .map(({ id, name }) => {
+      const add = (
+        <AddHere
+          adding={adding}
+          target={{ kind: 'member', groupId: id, from: 'empty-group' }}
+          text="Person"
+          label={`Add person to ${name}`}
+          showsText={false}
+        />
+      );
+      return id === filledId ? (
+        <div key={id}>{add}</div>
+      ) : (
+        <div
+          key={id}
+          role="group"
+          aria-label={name}
+          className="flex max-w-full items-center gap-2 rounded-lg border border-dashed border-ink-muted bg-paper py-1 pr-1.5 pl-3"
+        >
+          <span className="max-w-40 truncate font-serif text-sm font-semibold text-accent">
+            {name}
+          </span>
+          {add}
+        </div>
+      );
+    });
 }
 
 /** Relatives of friends have no place on the map, so friends get no buttons. */
@@ -264,7 +330,7 @@ function AddHere({
       text={text}
       label={label}
       showsText={showsText}
-      takesFocus={adding.returnTo === place}
+      takesFocus={adding.returnTo === buttonOf(target)}
       onBlur={adding.forgetReturn}
       onClick={() => adding.switchTo(target)}
     />
