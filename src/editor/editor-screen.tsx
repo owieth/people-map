@@ -11,6 +11,7 @@ import { focusWhenShown, MAP_ELEMENT_ID } from './focus-when-shown';
 import { LeaveLink } from './leave-link';
 import { MapCanvas } from './map-canvas';
 import { MapTitle } from './map-title';
+import { OutputControl } from './output-control';
 import { PhotoImport } from './photos/photo-import';
 import { SaveProblem, SaveState } from './save-status';
 import { UndoButtons } from './undo-buttons';
@@ -52,6 +53,7 @@ function OpenEditor({
           </div>
           <SaveState />
           <FileControl />
+          <OutputControl />
           <UndoButtons />
         </header>
         <SaveProblem onReload={onReload} />
