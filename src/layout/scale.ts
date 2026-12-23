@@ -20,17 +20,18 @@ export const CENTER_FACTOR = 1.3;
 
 const MIN_TEXT_SIZE = 6;
 
-export function createScale(nameSize: number): Scale {
+/** `air` above 1 loosens the drawing without changing the cards. */
+export function createScale(nameSize: number, air = 1): Scale {
   return {
     nameSize,
     textSize: Math.max(MIN_TEXT_SIZE, nameSize * 0.8),
     cardWidth: nameSize * 8.4 + 8,
     cardPadding: nameSize * 0.55,
     portraitRadius: nameSize * 1.8,
-    cardGap: nameSize * 1.3,
-    blockGap: nameSize * 2.2,
-    lineClearance: nameSize * 0.85,
-    lineSpacing: nameSize * 0.65,
+    cardGap: nameSize * 1.3 * air,
+    blockGap: nameSize * 2.2 * air,
+    lineClearance: nameSize * 0.85 * air,
+    lineSpacing: nameSize * 0.65 * air,
   };
 }
 
