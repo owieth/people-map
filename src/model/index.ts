@@ -4,6 +4,7 @@ export {
   createFamilyIndex,
   type FamilyIndex,
   type Relative,
+  type Sibling,
 } from './family-index';
 export { LIMITS } from './limits';
 export {

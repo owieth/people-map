@@ -12,6 +12,15 @@ export interface Relative<Link> {
   readonly link: Link;
 }
 
+export interface Sibling {
+  readonly person: Person;
+  /**
+   * Parents both have, through links of any type. Empty when only sibling links
+   * join them. If there are any, they decide between full, half and step.
+   */
+  readonly sharedParentIds: readonly PersonId[];
+}
+
 /** Fast lookups over the family links. Every list is sorted by person order, then id. */
 export interface FamilyIndex {
   person(id: PersonId): Person | undefined;
@@ -19,8 +28,24 @@ export interface FamilyIndex {
   childrenOf(id: PersonId): readonly Relative<ParentLink>[];
   /** Current and former partners; the link type tells them apart. */
   partnersOf(id: PersonId): readonly Relative<PartnerLink>[];
-  /** Everyone joined by sibling links, directly or through others. Does not look at parents. */
+  /** The one definition of siblings: a shared parent, or a chain of sibling links. */
+  siblingsOf(id: PersonId): readonly Sibling[];
+  /**
+   * Only those joined by a chain of sibling links, whether or not they share a
+   * parent. "+ Mother" and "+ Father" link the new parent to all of them.
+   */
   linkedSiblingsOf(id: PersonId): readonly Person[];
+}
+
+function bothWays({
+  personIds: [a, b],
+}: {
+  readonly personIds: readonly [PersonId, PersonId];
+}): readonly (readonly [PersonId, PersonId])[] {
+  return [
+    [a, b],
+    [b, a],
+  ];
 }
 
 export function createFamilyIndex(document: MapDocument): FamilyIndex {
@@ -46,38 +71,54 @@ export function createFamilyIndex(document: MapDocument): FamilyIndex {
     return (id: PersonId): readonly Relative<Link>[] => relatives.get(id) ?? [];
   }
 
-  const siblingsOf = collect(document.siblingLinks, ({ personIds: [a, b] }) => [
-    [a, b],
-    [b, a],
+  const parentsOf = collect(document.parentLinks, link => [
+    [link.childId, link.parentId],
   ]);
+  const childrenOf = collect(document.parentLinks, link => [
+    [link.parentId, link.childId],
+  ]);
+  const partnersOf = collect(document.partnerLinks, bothWays);
+  const siblingLinksOf = collect(document.siblingLinks, bothWays);
+
+  function linkedSiblingsOf(id: PersonId): readonly Person[] {
+    const found = new Map<PersonId, Person>();
+    const queue = [id];
+    for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+      for (const { person } of siblingLinksOf(next)) {
+        if (person.id === id || found.has(person.id)) continue;
+        found.set(person.id, person);
+        queue.push(person.id);
+      }
+    }
+    return [...found.values()].sort(compareByOrder);
+  }
+
+  function siblingsOf(id: PersonId): readonly Sibling[] {
+    const sharedParents = new Map<PersonId, PersonId[]>(
+      linkedSiblingsOf(id).map(person => [person.id, []])
+    );
+    for (const { person: parent } of parentsOf(id)) {
+      for (const { person: child } of childrenOf(parent.id)) {
+        if (child.id === id) continue;
+        const shared = sharedParents.get(child.id);
+        if (shared) shared.push(parent.id);
+        else sharedParents.set(child.id, [parent.id]);
+      }
+    }
+    return [...sharedParents]
+      .flatMap(([siblingId, sharedParentIds]) => {
+        const person = people.get(siblingId);
+        return person ? [{ person, sharedParentIds }] : [];
+      })
+      .sort((a, b) => compareByOrder(a.person, b.person));
+  }
 
   return {
     person: id => people.get(id),
-    parentsOf: collect(document.parentLinks, link => [
-      [link.childId, link.parentId],
-    ]),
-    childrenOf: collect(document.parentLinks, link => [
-      [link.parentId, link.childId],
-    ]),
-    partnersOf: collect(document.partnerLinks, ({ personIds: [a, b] }) => [
-      [a, b],
-      [b, a],
-    ]),
-    linkedSiblingsOf(id) {
-      const found = new Map<PersonId, Person>();
-      const queue = [id];
-      for (
-        let current = queue.pop();
-        current !== undefined;
-        current = queue.pop()
-      ) {
-        for (const { person } of siblingsOf(current)) {
-          if (person.id === id || found.has(person.id)) continue;
-          found.set(person.id, person);
-          queue.push(person.id);
-        }
-      }
-      return [...found.values()].sort(compareByOrder);
-    },
+    parentsOf,
+    childrenOf,
+    partnersOf,
+    siblingsOf,
+    linkedSiblingsOf,
   };
 }

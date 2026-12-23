@@ -7,7 +7,7 @@ import {
   createFamilyIndex,
   type MapDocument,
 } from '.';
-import { buildMap } from './testing';
+import { applySteps, buildMap } from './testing';
 
 const person = (id: string) => (doc: MapDocument) =>
   addPerson(doc, { id, name: id });
@@ -50,6 +50,9 @@ function describeIndex(document: MapDocument) {
     children: pairs(index.childrenOf('z')),
     partners: pairs(index.partnersOf('z')),
     siblings: index.linkedSiblingsOf('center').map(({ id }) => id),
+    allSiblings: index
+      .siblingsOf('center')
+      .map(({ person, sharedParentIds }) => [person.id, sharedParentIds]),
     nobody: [index.person('nobody'), index.parentsOf('nobody')],
   };
 }
@@ -60,6 +63,10 @@ it('finds relatives in both directions, sorted by person order', () => {
     children: ['center:biological'],
     partners: ['b:divorced', 'a:married'],
     siblings: ['sister', 'brother'],
+    allSiblings: [
+      ['sister', []],
+      ['brother', []],
+    ],
     nobody: [undefined, []],
   });
 });
@@ -73,4 +80,48 @@ it('does not depend on the order of the stored lists', () => {
     siblingLinks: family.siblingLinks.toReversed(),
   };
   expect(describeIndex(reversed)).toEqual(describeIndex(family));
+});
+
+it('knows siblings by shared parents and by sibling links', () => {
+  const shared = applySteps(
+    family,
+    person('half'),
+    person('linked-to-half'),
+    doc =>
+      addParentLink(doc, {
+        id: 'l7',
+        parentId: 'z',
+        childId: 'half',
+        type: 'biological',
+      }),
+    doc =>
+      addParentLink(doc, {
+        id: 'l8',
+        parentId: 'z',
+        childId: 'brother',
+        type: 'biological',
+      }),
+    doc =>
+      addParentLink(doc, {
+        id: 'l9',
+        parentId: 'a',
+        childId: 'brother',
+        type: 'unknown',
+      }),
+    doc =>
+      addSiblingLink(doc, { id: 'l10', personIds: ['half', 'linked-to-half'] })
+  );
+  const index = createFamilyIndex(shared);
+  const siblings = index
+    .siblingsOf('center')
+    .map(({ person, sharedParentIds }) => [person.id, sharedParentIds]);
+  expect(siblings).toEqual([
+    ['sister', []],
+    ['brother', ['z', 'a']],
+    ['half', ['z']],
+  ]);
+  expect(index.linkedSiblingsOf('center').map(({ id }) => id)).toEqual([
+    'sister',
+    'brother',
+  ]);
 });
