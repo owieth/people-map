@@ -51,6 +51,34 @@ export function fitViewport(area: Rect, size: Size): Viewport {
   };
 }
 
+/** In pixels: narrower than this, nobody can tell whose card it is. */
+const MIN_SELECTED_WIDTH = 56;
+/** Then the map comes this close, so the name can be read. */
+const SELECTED_WIDTH = 88;
+/** For the controls that lie on top of the map. */
+const TOP_ROOM = 96;
+const BOTTOM_ROOM = 12;
+
+/** The whole map, or just the selected card where the map gets too small. */
+export function fitSelected(area: Rect, size: Size, card: Rect): Viewport {
+  const fitted = fitViewport(area, size);
+  if (card.width * fitted.scale >= MIN_SELECTED_WIDTH) return fitted;
+  const scale = Math.min(
+    SELECTED_WIDTH / card.width,
+    Math.max(size.height - 2 * BOTTOM_ROOM, 1) / card.height
+  );
+  const height = card.height * scale;
+  const top = Math.min(
+    Math.max((size.height - height) / 2, TOP_ROOM),
+    size.height - height - BOTTOM_ROOM
+  );
+  return {
+    x: card.x + card.width / 2 - size.width / scale / 2,
+    y: card.y - top / scale,
+    scale,
+  };
+}
+
 /** Keeps the zoom in range and part of the map on screen. */
 export function clampViewport(
   viewport: Viewport,

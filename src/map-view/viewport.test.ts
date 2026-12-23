@@ -3,6 +3,7 @@ import { EXAMPLE_LAYOUT } from '@/layout/example-layout';
 import {
   clampViewport,
   findCardAt,
+  fitSelected,
   fitViewport,
   followLayout,
   getMapArea,
@@ -37,6 +38,30 @@ describe('the viewport', () => {
     expect(topLeft.y).toBeCloseTo(24);
     expect(bottomRight.y).toBeCloseTo(700 - 24);
     expect(topLeft.x).toBeCloseTo(1000 - bottomRight.x);
+  });
+
+  describe('with a selected card', () => {
+    const card = { x: 700, y: 500, width: 80, height: 90 };
+
+    it('shows the whole map while the card is large enough', () => {
+      expect(fitSelected(area, size, card)).toEqual(fitted);
+    });
+
+    it.each([
+      { width: 400, height: 250 },
+      { width: 360, height: 190 },
+      { width: 300, height: 60 },
+    ])('comes closer in a view of $width × $height', small => {
+      const viewport = fitSelected(area, small, card);
+      const { x, y } = toScreen(viewport, card);
+      const height = card.height * viewport.scale;
+      expect(x + (card.width * viewport.scale) / 2).toBeCloseTo(
+        small.width / 2
+      );
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y + height).toBeLessThanOrEqual(small.height);
+      expect(viewport.scale).toBeGreaterThan(fitViewport(area, small).scale);
+    });
   });
 
   it('keeps the point under the pointer when zooming', () => {

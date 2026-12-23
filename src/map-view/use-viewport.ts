@@ -10,6 +10,7 @@ import type { LayoutResult, Point, Rect } from '@/layout';
 import type { PersonId } from '@/model';
 import {
   clampViewport,
+  fitSelected,
   fitViewport,
   followLayout,
   getMapArea,
@@ -59,16 +60,27 @@ export function useViewport(
 ) {
   const area = getMapArea(layout);
   const [size, setSize] = useState<Size | null>(null);
-  // While null the whole map is shown, also after a resize.
+  // While null the map fits by itself, also after a resize.
   const [moved, setMoved] = useState<Viewport | null>(null);
   const pointers = useRef(new Map<number, Point>());
   const dragStart = useRef<Point | null>(null);
   const isDragging = useRef(false);
 
-  const place = (viewport: Viewport | null, within: Size) =>
-    viewport
-      ? clampViewport(viewport, area, within)
+  // Asking for the whole map wins until another person is selected.
+  const [wholeMapFor, setWholeMapFor] = useState<PersonId | null>(null);
+  if (wholeMapFor !== null && wholeMapFor !== selectedPersonId)
+    setWholeMapFor(null);
+
+  const selectedRect = layout.cards.find(
+    card => card.personId === selectedPersonId
+  )?.rect;
+
+  const place = (viewport: Viewport | null, within: Size) => {
+    if (viewport) return clampViewport(viewport, area, within);
+    return selectedRect && wholeMapFor !== selectedPersonId
+      ? fitSelected(area, within, selectedRect)
       : fitViewport(area, within);
+  };
 
   // While drawing, so no frame shows the cards in the wrong place.
   const [placedLayout, setPlacedLayout] = useState(layout);
@@ -103,16 +115,12 @@ export function useViewport(
   const reveal = (rect: Rect) => {
     const bottomInset = controlsRef.current?.offsetHeight ?? 0;
     change((current, within) =>
-      // The fitted map shows everything already.
       moved === null && isOnScreen(current, rect, within)
         ? current
         : revealRect(current, rect, within, bottomInset)
     );
   };
 
-  const selectedRect = layout.cards.find(
-    card => card.personId === selectedPersonId
-  )?.rect;
   const isSelectedOnMap = selectedRect !== undefined;
   const revealSelected = useEffectEvent(() => {
     if (selectedRect) reveal(selectedRect);
@@ -207,7 +215,10 @@ export function useViewport(
     size,
     viewport,
     zoom,
-    fit: () => setMoved(null),
+    fit: () => {
+      setMoved(null);
+      setWholeMapFor(selectedPersonId);
+    },
     pan: (dx: number, dy: number) => change(current => panBy(current, dx, dy)),
     reveal,
     pointIn,
