@@ -12,6 +12,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:dev": "playwright test --config playwright.dev.config.ts",
     "react-doctor": "react-doctor --no-telemetry",
     "react-doctor:check": "react-doctor --no-telemetry --scope full --blocking warning"
   },
