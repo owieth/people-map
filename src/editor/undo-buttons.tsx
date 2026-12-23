@@ -6,6 +6,7 @@ import { useEditorState, useEditorStore } from './editor-context';
 
 export function UndoButtons() {
   const { undo, redo } = useEditorStore();
+  const hasInvalidText = useEditorState(state => state.hasInvalidText);
   const canUndo = useEditorState(state => state.canUndo);
   const canRedo = useEditorState(state => state.canRedo);
   return (
@@ -17,6 +18,10 @@ export function UndoButtons() {
         aria-keyshortcuts="Control+Z Meta+Z"
         disabled={!canUndo}
         focusableWhenDisabled
+        // Leaving a field takes back invalid text, so undo would go too far.
+        onMouseDown={event => {
+          if (hasInvalidText) event.preventDefault();
+        }}
         onClick={undo}
       >
         <Undo2 aria-hidden className="size-5" />

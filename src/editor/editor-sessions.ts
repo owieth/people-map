@@ -22,6 +22,8 @@ export function createEditorSessions(
   const guards = new Map<EditorStore, () => void>();
 
   async function closeOrKeep(mapId: MapId, store: EditorStore): Promise<void> {
+    // The Back button leaves a field without a blur.
+    store.endField();
     await store.flush();
     if (store.hasUnsavedEdits()) {
       kept.set(mapId, store);

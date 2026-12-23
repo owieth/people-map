@@ -39,14 +39,10 @@ export function EditedTextField({
       onValueChange={text => {
         const error = store.edit(map => change(map, text), { field });
         setDraft(error ? text : undefined);
+        if (error)
+          store.holdInvalidText({ field, discard: () => setDraft(undefined) });
       }}
-      // A select in Safari never had the focus, so its step may still be open.
-      onFocus={store.endField}
-      onBlur={() => {
-        if (draft === undefined) store.endField();
-        else store.revertField();
-        setDraft(undefined);
-      }}
+      onBlur={store.endField}
     />
   );
 }
