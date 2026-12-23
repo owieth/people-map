@@ -5,6 +5,7 @@ import type { PersonId } from '@/model';
 import { Dialog } from '@/ui';
 import { useEditorState, useEditorStore } from '../editor-context';
 import type { PhotoRequest } from '../editor-store';
+import { focusMap } from '../focus-when-shown';
 import { listenForPastedPhotos } from './pasted-photos';
 import { PhotoStep } from './photo-step';
 
@@ -19,10 +20,20 @@ export function PhotoImport() {
   return request && <PhotoDialog request={request} />;
 }
 
+/** The map takes it when a card or button is gone, or nothing had it. */
+function returnFocus(element: Element | null): void {
+  const canFocus =
+    element instanceof HTMLElement || element instanceof SVGElement;
+  if (canFocus && element.isConnected && element !== document.body)
+    element.focus();
+  else focusMap();
+}
+
 function PhotoDialog({ request }: { readonly request: PhotoRequest }) {
   const store = useEditorStore();
   const [index, setIndex] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
+  const [lastFocus] = useState(() => document.activeElement);
   const lastAdded = useRef<PersonId>(null);
   const person = useEditorState(({ document }) =>
     document.people.find(({ id }) => id === request.personId)
@@ -49,6 +60,10 @@ function PhotoDialog({ request }: { readonly request: PhotoRequest }) {
       open
       onOpenChange={open => {
         if (!open && !isSaving) end();
+      }}
+      finalFocus={() => {
+        returnFocus(lastFocus);
+        return false;
       }}
       title={person ? `Photo of ${person.name}` : `New person${count}`}
     >
