@@ -44,6 +44,8 @@ export interface EditorState {
   readonly photoUrls: ReadonlyMap<PhotoId, string>;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
+  /** A field holds text that cannot be saved. The next undo takes it back. */
+  readonly hasInvalidText: boolean;
   readonly saveStatus: AutosaveStatus;
   readonly saveInfo: SaveInfo;
 }
@@ -54,6 +56,13 @@ export interface EditOptions {
    * the same field become one undo step until `endField` or another edit.
    */
   readonly field?: string;
+}
+
+/** Text in a field that cannot be saved, such as an empty name. */
+export interface InvalidText {
+  readonly field: string;
+  /** Shows the saved value in the field again. */
+  readonly discard: () => void;
 }
 
 export interface EditorStore {
@@ -68,10 +77,13 @@ export interface EditorStore {
     change: (document: MapDocument) => MapDocument,
     options?: EditOptions
   ) => ModelError | null;
+  /**
+   * Call it when a field gets text that cannot be saved. Until the text is valid
+   * again, the next undo, or leaving the field, takes back all that was typed.
+   */
+  readonly holdInvalidText: (text: InvalidText) => void;
   /** Call it when a text field loses the focus. */
   readonly endField: () => void;
-  /** Takes back what was typed in the open field, such as when it ends up invalid. */
-  readonly revertField: () => void;
   readonly undo: () => void;
   readonly redo: () => void;
   readonly select: (selection: Selection | null) => void;
@@ -114,6 +126,7 @@ export async function openEditor(
   let history = createHistory(session.document);
   let selection: Selection | null = null;
   let photoRequest: PhotoRequest | null = null;
+  let invalidText: InvalidText | null = null;
   let isClosed = false;
   const pendingPhotos = new Set<Promise<unknown>>();
   let saveStatus: AutosaveStatus = { state: 'saved' };
@@ -127,8 +140,9 @@ export async function openEditor(
       selection,
       photoRequest,
       photoUrls,
-      canUndo: history.past.length > 0,
+      canUndo: invalidText !== null || history.past.length > 0,
       canRedo: history.future.length > 0,
+      hasInvalidText: invalidText !== null,
       saveStatus,
       saveInfo,
     };
@@ -168,9 +182,25 @@ export async function openEditor(
     publish();
   }
 
+  /** Says whether there was any. */
+  function takeBackInvalidText(): boolean {
+    if (!invalidText) return false;
+    const { field, discard } = invalidText;
+    invalidText = null;
+    discard();
+    moveTo(revertField(history, field));
+    publish();
+    return true;
+  }
+
   const edit: EditorStore['edit'] = (change, { field } = {}) => {
+    if (invalidText?.field !== field) takeBackInvalidText();
     try {
-      moveTo(recordEdit(history, change(history.present), field));
+      const document = change(history.present);
+      const wasInvalid = invalidText !== null;
+      invalidText = null;
+      moveTo(recordEdit(history, document, field));
+      if (wasInvalid) publish();
       return null;
     } catch (error) {
       if (error instanceof ModelError) return error;
@@ -200,10 +230,22 @@ export async function openEditor(
       return () => listeners.delete(listener);
     },
     edit,
-    endField: () => moveTo(closeField(history)),
-    revertField: () => moveTo(revertField(history)),
-    undo: () => moveTo(undo(history)),
-    redo: () => moveTo(redo(history)),
+    holdInvalidText(text) {
+      if (isClosed) return;
+      if (invalidText?.field !== text.field) takeBackInvalidText();
+      invalidText = text;
+      publish();
+    },
+    endField() {
+      if (!takeBackInvalidText()) moveTo(closeField(history));
+    },
+    undo() {
+      if (!takeBackInvalidText()) moveTo(undo(history));
+    },
+    redo() {
+      takeBackInvalidText();
+      moveTo(redo(history));
+    },
     select(next) {
       selection = isGone(next) ? null : next;
       publish();

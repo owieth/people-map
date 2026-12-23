@@ -72,12 +72,13 @@ describe('history', () => {
 
   it('can take back the typing in the open field only', () => {
     const history = recordEdit(typed('A'), titled('B'), 'other');
-    expect(revertField(history)).toMatchObject({
+    expect(revertField(history, 'title')).toBe(history);
+    expect(revertField(history, 'other')).toMatchObject({
       present: { title: 'A' },
       future: [],
     });
     const left = closeField(history);
-    expect(revertField(left)).toBe(left);
+    expect(revertField(left, 'other')).toBe(left);
   });
 
   it('ignores an edit that changes nothing', () => {

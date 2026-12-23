@@ -63,7 +63,7 @@ A pure function of document, labels, page, visible details and text measurer. No
 One store per open map (`editor-store.ts`). Read it with `useEditorState(state => state.document)`, act through `useEditorStore()`.
 
 - **Edits:** `edit(map => …)` applies any number of model operations as one undo step and saves. A broken rule comes back as a `ModelError`, and the map stays as it was.
-- **Typing:** pass `{ field: 'person:<id>:job' }` with each change; it becomes one undo step. On blur call `endField`, or `revertField` when the text is invalid.
+- **Typing:** pass `{ field: 'person:<id>:job' }` with each change; it becomes one undo step. Report text that cannot be saved with `holdInvalidText`, and call `endField` on blur: the next undo, or leaving the field, then takes back only that text and leaves no undo step.
 - **Photos:** everything that takes files calls `requestPhoto`, which opens the crop dialog. `addPhoto(blob, change)` stores the result and makes the edit that uses it. `photoUrls` holds the image URLs. A photo for a person replaces theirs; without a person, each file asks for a name and becomes a new person. The stored JPEG has at most 512 × 512 px and is drawn from pixels, so nothing of the original's metadata remains.
 - **Selection:** `select` a person or the list of groups to open the details panel; not undoable. It ends when the person leaves the map, and undo does not select them again.
 - **Focus** returns to the element with the person's `data-person-id` on the map when the panel closes.

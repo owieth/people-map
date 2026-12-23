@@ -31,30 +31,30 @@ export function BirthdayField({
   const result = readDraft(shown);
   const problem = !result.ok && hasLeft ? result.problem : undefined;
 
+  const field = `person:${personId}:birthday`;
+
   function change(part: Partial<BirthdayDraft>) {
     const next = { ...shown, ...part };
     const read = readDraft(next);
     setHasLeft(false);
     if (!read.ok) {
       setDraft(next);
+      store.holdInvalidText({ field, discard: () => setDraft(undefined) });
       return;
     }
     setDraft(undefined);
     store.edit(
       map => updatePerson(map, personId, { birthday: read.birthday }),
-      { field: `person:${personId}:birthday` }
+      { field }
     );
   }
 
   function leave(event: FocusEvent<HTMLFieldSetElement>) {
     if (event.currentTarget.contains(event.relatedTarget)) return;
     setHasLeft(true);
-    if (result.ok) {
-      store.endField();
-      return;
-    }
-    // On the way to "31", the "3" was already saved.
-    store.revertField();
+    // On the way to "31", the "3" was already saved. This takes it back.
+    store.endField();
+    if (result.ok) return;
     const { people } = store.getState().document;
     setDraft(shown, keyOf(people.find(({ id }) => id === personId)?.birthday));
   }
