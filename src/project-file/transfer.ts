@@ -1,11 +1,11 @@
-import type { MapId } from '@/model';
+import type { MapDocument, MapId } from '@/model';
 import {
   type MapStorage,
   mapStorage,
-  type SaveInfo,
+  type Photos,
   StorageError,
 } from '@/storage';
-import { readProjectFile, writeProjectFile } from './format';
+import { readProjectFile, usedPhotoIds, writeProjectFile } from './format';
 
 type ImportStorage = Pick<MapStorage, 'createMap' | 'markSavedToFile'>;
 type ExportStorage = Pick<MapStorage, 'loadMap'>;
@@ -33,19 +33,39 @@ export async function importProjectFile(
 export interface ProjectFileDownload {
   readonly name: string;
   readonly content: Blob;
-  readonly revision: SaveInfo['revision'];
+  /** Of people whose photo is no longer in this browser. */
+  readonly lostPhotoCount: number;
 }
 
-/** Of the map as it is stored, so save it first. Rejects with a `StorageError`. */
-export async function createProjectFile(
+async function loadPhotos(
   mapId: MapId,
+  storage: ExportStorage
+): Promise<Photos> {
+  try {
+    return (await storage.loadMap(mapId)).photos;
+  } catch (error) {
+    // The map was deleted in another tab, but this one can still save its text.
+    if (error instanceof StorageError && error.code === 'not-found')
+      return new Map();
+    throw error;
+  }
+}
+
+/**
+ * Takes the document from the editor and only the photos from storage, so a file
+ * can be made even when the latest edits cannot be stored.
+ * Rejects with a `StorageError`.
+ */
+export async function createProjectFile(
+  document: MapDocument,
   storage: ExportStorage = mapStorage
 ): Promise<ProjectFileDownload> {
-  const { document, photos } = await storage.loadMap(mapId);
+  const photos = await loadPhotos(document.id, storage);
+  const lost = [...usedPhotoIds(document)].filter(id => !photos.has(id));
   return {
     name: projectFileName(document.title),
     content: await writeProjectFile({ document, photos }),
-    revision: document.revision,
+    lostPhotoCount: lost.length,
   };
 }
 

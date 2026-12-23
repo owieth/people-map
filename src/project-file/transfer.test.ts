@@ -4,15 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { IDBObjectStore } from 'fake-indexeddb';
 import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  createMapDocument,
-  type MapDocument,
-  type PhotoId,
-  updatePerson,
-} from '@/model';
+import { type MapDocument, type PhotoId, updatePerson } from '@/model';
 import { SAMPLE_PHOTO_URLS } from '@/sample';
 import { FIXTURES } from '@/sample/fixtures';
-import { createMapStorage, type MapStorage } from '@/storage';
+import { createMapStorage, type MapStorage, StorageError } from '@/storage';
+import { fileStatusText } from './file-status';
 import { MAX_FILE_SIZE, readProjectFile, writeProjectFile } from './format';
 import {
   createProjectFile,
@@ -56,6 +52,8 @@ async function countRecords(): Promise<number> {
 }
 
 beforeEach(async () => {
+  // Node has no image decoder. The browser tests use the real one.
+  vi.stubGlobal('createImageBitmap', async () => ({ close() {} }));
   databaseName = crypto.randomUUID();
   storage = createMapStorage({ databaseName });
   samplePhotos ??= await loadSamplePhotos();
@@ -64,13 +62,14 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   await storage.close();
 });
 
 describe('export, delete and import', () => {
   it('restores the sample with every photo byte, as a new map', async () => {
     await storage.createMap(FIXTURES.sample, samplePhotos);
-    const { content } = await createProjectFile('sample', storage);
+    const { content } = await createProjectFile(FIXTURES.sample, storage);
     await storage.deleteEverything();
     expect(await countRecords()).toBe(0);
 
@@ -430,20 +429,56 @@ describe('projectFileName', () => {
   });
 });
 
-it('exports the stored revision, to mark it as saved', async () => {
-  await storage.createMap(
-    createMapDocument({
-      id: 'map',
-      title: 'Family',
-      centerPerson: { id: 'center', name: 'Robin' },
-    })
-  );
-  await storage.renameMap('map', 'Family and friends');
-  const file = await createProjectFile('map', storage);
-  expect(file).toMatchObject({
-    name: 'Family and friends.people-map.json',
-    revision: 1,
+describe('the file of a map being edited', () => {
+  const edited = updatePerson(FIXTURES.sample, 'clara', { job: 'Gardener' });
+
+  it('has edits that could not be stored, with the stored photos', async () => {
+    await storage.createMap(FIXTURES.sample, samplePhotos);
+    const file = await createProjectFile(edited, storage);
+    expect(file).toMatchObject({
+      name: 'Clara’s people.people-map.json',
+      lostPhotoCount: 0,
+    });
+    const { document, photos } = await readProjectFile(file.content);
+    expect(document).toEqual(edited);
+    expect(photos.size).toBe(24);
   });
-  const info = await storage.markSavedToFile('map', file.revision);
-  expect(info.isFileCurrent).toBe(true);
+
+  it('is made without photos after another tab deleted the map', async () => {
+    const file = await createProjectFile(edited, storage);
+    expect(file.lostPhotoCount).toBe(24);
+    const { document } = await readProjectFile(file.content);
+    expect(document.people).toHaveLength(25);
+  });
+
+  it('is not made when the photos cannot be read', async () => {
+    const failure = new StorageError('unavailable', 'Broken');
+    const broken = { loadMap: () => Promise.reject(failure) };
+    await expect(createProjectFile(edited, broken)).rejects.toBe(failure);
+  });
+});
+
+it('rejects a photo the browser cannot decode', async () => {
+  const file = await changedFile(() => undefined);
+  vi.stubGlobal('createImageBitmap', async () => {
+    throw new DOMException('Broken', 'InvalidStateError');
+  });
+  await expect(importProjectFile(file, storage)).rejects.toMatchObject({
+    code: 'damaged',
+  });
+  expect(await countRecords()).toBe(0);
+});
+
+it('says when the map was last in a file', () => {
+  const saved = { revision: 3, changedAt: 0, isFileCurrent: true };
+  const fileSavedAt = new Date(2026, 11, 23, 14, 5).getTime();
+  expect([
+    fileStatusText({ ...saved, isFileCurrent: false }),
+    fileStatusText({ ...saved, fileSavedAt }),
+    fileStatusText({ ...saved, fileSavedAt, isFileCurrent: false }),
+  ]).toEqual([
+    'Not in a file yet',
+    'In a file since 23 Dec 2026, 14:05',
+    'Changed since the file of 23 Dec 2026, 14:05',
+  ]);
 });

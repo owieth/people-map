@@ -2,7 +2,7 @@
 
 import { Download } from 'lucide-react';
 import { useState } from 'react';
-import type { MapId } from '@/model';
+import type { MapDocument } from '@/model';
 import {
   mapStorage,
   type SaveInfo,
@@ -23,16 +23,37 @@ function download({ name, content }: ProjectFileDownload): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-export interface SaveToFileProps {
-  readonly mapId: MapId;
-  /** Of the last save in this browser. */
-  readonly saveInfo: SaveInfo;
-  /** Stores the latest edits. Resolves with false when that fails. */
-  readonly saveEdits: () => Promise<boolean>;
+/** Resolves with nothing when the date could not be stored; the file is made anyway. */
+async function markSaved(
+  document: MapDocument,
+  revision: number
+): Promise<SaveInfo | undefined> {
+  try {
+    return await mapStorage.markSavedToFile(document.id, revision);
+  } catch (error) {
+    if (!(error instanceof StorageError)) throw error;
+    return undefined;
+  }
 }
 
-/** When the map was last saved to a file, and a button to do it. */
-export function SaveToFile({ mapId, saveInfo, saveEdits }: SaveToFileProps) {
+export interface EditorSnapshot {
+  readonly document: MapDocument;
+  /** Revision of the document in storage, or null when it could not be stored. */
+  readonly revision: number | null;
+}
+
+export interface SaveToFileProps {
+  /** Of the last save in this browser. */
+  readonly saveInfo: SaveInfo;
+  /** Stores the latest edits, then resolves with the map as it is on screen. */
+  readonly saveEdits: () => Promise<EditorSnapshot>;
+}
+
+/**
+ * When the map was last saved to a file, and a button to do it. Give it another
+ * `key` for another map.
+ */
+export function SaveToFile({ saveInfo, saveEdits }: SaveToFileProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [exported, setExported] = useState<SaveInfo>();
@@ -43,26 +64,38 @@ export function SaveToFile({ mapId, saveInfo, saveEdits }: SaveToFileProps) {
   const status = fileStatusText(info);
 
   function changeOpen(open: boolean) {
+    if (isPending) return;
     setProblem(undefined);
     setIsOpen(open);
   }
 
-  function save() {
+  /** Resolves with what the user has to know, or nothing when all went well. */
+  async function save(): Promise<string | undefined> {
+    const { document, revision } = await saveEdits();
+    const file = await createProjectFile(document);
+    download(file);
+    const marked =
+      revision === null ? undefined : await markSaved(document, revision);
+    if (marked) setExported(marked);
+    if (file.lostPhotoCount > 0)
+      return `The file was made, but this browser no longer has ${file.lostPhotoCount === 1 ? 'one of the photos' : `${file.lostPhotoCount} of the photos`}.`;
+    if (revision === null)
+      return 'The file was made with your latest changes. They are still not saved in this browser.';
+    return marked
+      ? undefined
+      : 'The file was made, but this browser could not note its date.';
+  }
+
+  function saveFile() {
+    setProblem(undefined);
     run(async () => {
-      if (!(await saveEdits())) {
-        setProblem(
-          'Your latest changes could not be saved, so no file was made.'
-        );
-        return;
-      }
       try {
-        const file = await createProjectFile(mapId);
-        download(file);
-        setExported(await mapStorage.markSavedToFile(mapId, file.revision));
-        changeOpen(false);
+        const next = await save();
+        setProblem(next);
+        if (next === undefined) setIsOpen(false);
       } catch (error) {
         if (!(error instanceof StorageError)) throw error;
-        setProblem(storageErrorText(error.code));
+        setProblem(`No file was made. ${storageErrorText(error.code)}`);
       }
     });
   }
@@ -101,14 +134,18 @@ export function SaveToFile({ mapId, saveInfo, saveEdits }: SaveToFileProps) {
         </div>
         <ErrorText>{problem}</ErrorText>
         <div className="mt-2 flex flex-wrap justify-end gap-3">
-          <DialogClose render={<Button />}>Cancel</DialogClose>
+          <DialogClose
+            render={<Button disabled={isPending} focusableWhenDisabled />}
+          >
+            Close
+          </DialogClose>
           <Button
             variant="primary"
             disabled={isPending}
             focusableWhenDisabled
-            onClick={save}
+            onClick={saveFile}
           >
-            Save file
+            {isPending ? 'Saving…' : 'Save file'}
           </Button>
         </div>
       </Dialog>

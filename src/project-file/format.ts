@@ -16,8 +16,8 @@ const FORMAT_VERSION = 1;
 
 /** Room for the most people a map can hold, each with a photo. */
 export const MAX_FILE_SIZE = 300 * 1024 * 1024;
-/** The app stores about 512 px. A small file can claim a size that fills the memory. */
-const MAX_PHOTO_SIDE = 4096;
+/** The app stores about 512 px. A small file can hold a picture that fills the memory. */
+const MAX_PHOTO_SIDE = 2048;
 
 export interface ProjectFile {
   readonly document: MapDocument;
@@ -42,7 +42,7 @@ const bodySchema = z.object({
 
 type FilePhoto = z.infer<typeof photoSchema>;
 
-const usedPhotoIds = (document: MapDocument): ReadonlySet<PhotoId> =>
+export const usedPhotoIds = (document: MapDocument): ReadonlySet<PhotoId> =>
   new Set(document.people.flatMap(({ photoId }) => photoId ?? []));
 
 /** Leaves out photos nobody on the map uses, such as those kept for undo. */
@@ -99,7 +99,16 @@ function parseJson(text: string): unknown {
   }
 }
 
-function readPhoto({ id, type, data }: FilePhoto): Blob {
+async function canDecode(photo: Blob): Promise<boolean> {
+  try {
+    (await createImageBitmap(photo)).close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function readPhoto({ id, type, data }: FilePhoto): Promise<Blob> {
   let bytes: Uint8Array<ArrayBuffer>;
   try {
     bytes = fromBase64(data);
@@ -111,16 +120,23 @@ function readPhoto({ id, type, data }: FilePhoto): Blob {
   const sides = [header.width, header.height];
   if (sides.some(side => side < 1 || side > MAX_PHOTO_SIDE))
     throw damaged(`Photo ${id} measures ${sides.join(' × ')}.`);
-  return new Blob([bytes], { type });
+  const photo = new Blob([bytes], { type });
+  if (!(await canDecode(photo))) throw damaged(`Photo ${id} does not decode.`);
+  return photo;
 }
 
-function readPhotos(list: readonly FilePhoto[], document: MapDocument): Photos {
+/** One after the other, so only one decoded picture is in memory. */
+async function readPhotos(
+  list: readonly FilePhoto[],
+  document: MapDocument
+): Promise<Photos> {
   const used = usedPhotoIds(document);
   const photos = new Map<PhotoId, Blob>();
   for (const photo of list) {
     if (!used.has(photo.id)) throw damaged(`Nobody uses photo ${photo.id}.`);
     if (photos.has(photo.id)) throw damaged(`Photo ${photo.id} is twice.`);
-    photos.set(photo.id, readPhoto(photo));
+    // react-doctor-disable-next-line react-doctor/async-await-in-loop
+    photos.set(photo.id, await readPhoto(photo));
   }
   for (const id of used) {
     if (!photos.has(id)) throw damaged(`Photo ${id} is missing.`);
@@ -148,6 +164,6 @@ export async function readProjectFile(file: Blob): Promise<ProjectFile> {
   }
   return {
     document: map.document,
-    photos: readPhotos(body.data.photos, map.document),
+    photos: await readPhotos(body.data.photos, map.document),
   };
 }

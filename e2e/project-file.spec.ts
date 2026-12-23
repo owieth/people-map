@@ -66,3 +66,16 @@ test('a damaged file is explained, stores nothing, and can be chosen again', asy
   await chooseFile(page, file);
   await expect(page).toHaveURL(/\/\?map=[\w-]+$/);
 });
+
+test('a photo with a good header and broken content is rejected', async ({
+  page,
+}) => {
+  const content = JSON.parse((await sampleFile()).toString());
+  const photo = Buffer.from(content.photos[0].data, 'base64');
+  content.photos[0].data = photo.fill(0, 40).toString('base64');
+  await page.goto('/');
+  await chooseFile(page, Buffer.from(JSON.stringify(content)));
+  await expect(page.getByText('This file is damaged.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('No maps yet.')).toBeVisible();
+});
