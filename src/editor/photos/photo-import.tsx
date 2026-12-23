@@ -33,6 +33,8 @@ function PhotoDialog({ request }: { readonly request: PhotoRequest }) {
   const store = useEditorStore();
   const [index, setIndex] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
+  // Read before the dialog takes the focus. It never opens on a server.
+  // react-doctor-disable-next-line react-doctor/no-unguarded-browser-global-in-render-or-hook-init
   const [lastFocus] = useState(() => document.activeElement);
   const lastAdded = useRef<PersonId>(null);
   const person = useEditorState(({ document }) =>
