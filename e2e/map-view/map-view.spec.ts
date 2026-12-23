@@ -193,6 +193,19 @@ test('still fits the map after a resize when the keyboard only visited cards', a
     .toBeCloseTo(0.63, 2);
 });
 
+test('keeps the selected card on screen when the view gets smaller', async ({
+  page,
+  harnessUrl,
+}) => {
+  await openMap(page, harnessUrl);
+  await card(page, 'Robin Hale').click();
+  await card(page, 'Robin Hale').press('+');
+  const { x, width } = await boxOf(page, 'Robin Hale');
+  // As when a panel opens on top of where the card is.
+  await page.setViewportSize({ width: Math.round(x + width / 2), height: 720 });
+  await expect(card(page, 'Robin Hale')).toBeInViewport({ ratio: 0.99 });
+});
+
 test('tells a drop on a card from a drop on empty space', async ({
   page,
   harnessUrl,
