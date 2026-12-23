@@ -1,0 +1,22 @@
+@import '../../src/app/globals.css';
+
+/* The app gets these from next/font. */
+@font-face {
+  font-family: mapSans;
+  font-weight: 400;
+  src: url('../../src/app/fonts/SourceSans3-Regular.ttf.woff2');
+}
+@font-face {
+  font-family: mapSans;
+  font-weight: 600;
+  src: url('../../src/app/fonts/SourceSans3-Semibold.ttf.woff2');
+}
+@font-face {
+  font-family: mapSerif;
+  font-weight: 600;
+  src: url('../../src/app/fonts/SourceSerif4SmText-Semibold.ttf.woff2');
+}
+:root {
+  --font-map-sans: mapSans;
+  --font-map-serif: mapSerif;
+}

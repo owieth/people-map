@@ -1,0 +1,269 @@
+import AxeBuilder from '@axe-core/playwright';
+import {
+  chromium,
+  expect,
+  test as base,
+  webkit,
+  type BrowserType,
+  type Page,
+} from '@playwright/test';
+import { startHarness } from './server';
+
+const test = base.extend<object, { harnessUrl: string }>({
+  harnessUrl: [
+    async ({}, use) => {
+      const harness = await startHarness();
+      await use(harness.url);
+      await harness.close();
+    },
+    { scope: 'worker' },
+  ],
+});
+
+const map = (page: Page) => page.getByRole('group', { name: 'Example map' });
+const card = (page: Page, name: string) =>
+  page.getByRole('button', { name: new RegExp(`^${name}`) });
+
+async function openMap(page: Page, url: string) {
+  await page.goto(url);
+  await expect(page.getByText('Overlay button')).toBeVisible();
+}
+
+async function boxOf(page: Page, name: string) {
+  const box = await card(page, name).boundingBox();
+  if (!box) throw new Error(`${name} is not on screen`);
+  return box;
+}
+
+async function drop(page: Page, x: number, y: number) {
+  await page.evaluate(
+    ([clientX, clientY]) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File(['x'], 'photo.jpg'));
+      const target = document.elementFromPoint(clientX, clientY);
+      for (const type of ['dragover', 'drop'])
+        target?.dispatchEvent(
+          new DragEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            clientX,
+            clientY,
+            dataTransfer,
+          })
+        );
+    },
+    [x, y]
+  );
+}
+
+test('selects a card by click and by keyboard, and nothing after a drag', async ({
+  page,
+  harnessUrl,
+}) => {
+  await openMap(page, harnessUrl);
+  await card(page, 'Ruth Hale').click();
+  await expect(card(page, 'Ruth Hale')).toHaveAttribute('aria-pressed', 'true');
+  await card(page, 'Joan Pike').press('Enter');
+
+  const before = await boxOf(page, 'Robin Hale');
+  await page.mouse.move(before.x + 20, before.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 80, before.y + 60, { steps: 4 });
+  await page.mouse.up();
+  const after = await boxOf(page, 'Robin Hale');
+  expect(after.x - before.x).toBeCloseTo(60, 0);
+  expect(after.y - before.y).toBeCloseTo(40, 0);
+
+  await page.mouse.click(5, 5);
+  expect(await page.evaluate(() => window.harness.selected)).toEqual([
+    'mother',
+    'friend',
+    null,
+  ]);
+});
+
+test('zooms around the pointer and back to the whole map', async ({
+  page,
+  harnessUrl,
+}) => {
+  await openMap(page, harnessUrl);
+  const before = await boxOf(page, 'Robin Hale');
+  const overlay = page.getByText('Overlay button');
+  const overlayBefore = await overlay.boundingBox();
+
+  await page.mouse.move(before.x, before.y);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -30);
+  await page.keyboard.up('Control');
+  await expect
+    .poll(async () => (await boxOf(page, 'Robin Hale')).width)
+    .toBeGreaterThan(before.width * 1.2);
+  const zoomed = await boxOf(page, 'Robin Hale');
+  expect(Math.abs(zoomed.x - before.x)).toBeLessThan(1.5);
+  expect(Math.abs(zoomed.y - before.y)).toBeLessThan(1.5);
+
+  const overlayAfter = await overlay.boundingBox();
+  expect(overlayAfter?.width).toBeCloseTo(overlayBefore?.width ?? 0, 0);
+  expect(overlayAfter?.x).not.toBeCloseTo(overlayBefore?.x ?? 0, 0);
+
+  await page.getByRole('button', { name: 'Show whole map' }).click();
+  await expect
+    .poll(async () => (await boxOf(page, 'Robin Hale')).width)
+    .toBeCloseTo(before.width, 0);
+});
+
+test('zooms by pinching on a touch screen', async ({
+  browser,
+  browserName,
+  harnessUrl,
+}) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium can simulate a pinch.');
+  const page = await browser.newPage({
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+  });
+  await openMap(page, harnessUrl);
+  const before = await boxOf(page, 'Robin Hale');
+  const client = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', gap?: number) =>
+    client.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: gap
+        ? [
+            { x: 195 - gap, y: 422, id: 1 },
+            { x: 195 + gap, y: 422, id: 2 },
+          ]
+        : [],
+    });
+  await touch('touchStart', 30);
+  for (const gap of [40, 50, 60, 75, 90]) await touch('touchMove', gap);
+  await touch('touchEnd');
+  await expect
+    .poll(async () => (await boxOf(page, 'Robin Hale')).width / before.width)
+    .toBeCloseTo(3, 0);
+  await page.close();
+});
+
+test('brings a card on screen when the keyboard reaches it', async ({
+  page,
+  harnessUrl,
+}) => {
+  await openMap(page, harnessUrl);
+  await card(page, 'Martin Hale').focus();
+  for (let step = 0; step < 6; step++) await page.keyboard.press('+');
+  for (let step = 0; step < 20; step++) await page.keyboard.press('ArrowLeft');
+  await expect(card(page, 'Ruth Hale')).not.toBeInViewport();
+
+  await card(page, 'Ruth Hale').focus();
+  await expect(card(page, 'Ruth Hale')).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator('[data-ring=focused]')).toBeAttached();
+});
+
+test('tells a drop on a card from a drop on empty space', async ({
+  page,
+  harnessUrl,
+}) => {
+  await openMap(page, harnessUrl);
+  const { x, y, width, height } = await boxOf(page, 'Joan Pike');
+  await drop(page, x + width / 2, y + height / 2);
+  await drop(page, 5, 5);
+  expect(await page.evaluate(() => window.harness.drops)).toEqual([
+    { names: ['photo.jpg'], personId: 'friend' },
+    { names: ['photo.jpg'], personId: null },
+  ]);
+});
+
+test('has no accessibility problems', async ({ page, harnessUrl }) => {
+  await openMap(page, harnessUrl);
+  await expect(
+    card(page, 'Martin Hale, Father, deceased, Teacher')
+  ).toBeVisible();
+  const { violations } = await new AxeBuilder({ page })
+    .include('#root')
+    .analyze();
+  expect(violations).toEqual([]);
+});
+
+/** Where every text sits, and a screenshot to compare. */
+async function drawStill(browserType: BrowserType, url: string) {
+  const browser = await browserType.launch();
+  try {
+    const page = await browser.newPage({ deviceScaleFactor: 2 });
+    await page.goto(url);
+    await expect(map(page)).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => {}));
+    const texts = await map(page).evaluate(svg =>
+      [...svg.querySelectorAll('text')].map(text => {
+        const { x, y, width, height } = text.getBBox();
+        return { text: text.textContent, x, y, width, height };
+      })
+    );
+    return { texts, image: await map(page).screenshot() };
+  } finally {
+    await browser.close();
+  }
+}
+
+/** The share of the picture that clearly differs, ignoring how edges are smoothed. */
+async function compareImages(page: Page, images: Buffer[]) {
+  return page.evaluate(
+    async sources => {
+      const [first, second] = await Promise.all(
+        sources.map(async source => {
+          const image = new Image();
+          image.src = source;
+          await image.decode();
+          const width = Math.round(image.naturalWidth / 4);
+          const height = Math.round(image.naturalHeight / 4);
+          const canvas = new OffscreenCanvas(width, height);
+          const context = canvas.getContext('2d');
+          if (!context) throw new Error('No canvas');
+          context.imageSmoothingQuality = 'high';
+          context.drawImage(image, 0, 0, width, height);
+          return context.getImageData(0, 0, width, height).data;
+        })
+      );
+      if (first.length !== second.length) return 1;
+      let different = 0;
+      for (let index = 0; index < first.length; index += 4) {
+        const distance = Math.max(
+          ...[0, 1, 2].map(channel =>
+            Math.abs(first[index + channel] - second[index + channel])
+          )
+        );
+        if (distance > 48) different++;
+      }
+      return different / (first.length / 4);
+    },
+    images.map(image => `data:image/png;base64,${image.toString('base64')}`)
+  );
+}
+
+for (const theme of ['screen', 'print']) {
+  test(`draws the same ${theme} map in Chromium and WebKit`, async ({
+    page,
+    browserName,
+    harnessUrl,
+  }) => {
+    test.skip(browserName !== 'chromium', 'One run compares both browsers.');
+    const url = `${harnessUrl}?still=${theme}`;
+    const [one, other] = await Promise.all(
+      [chromium, webkit].map(browserType => drawStill(browserType, url))
+    );
+
+    expect(one.texts.length).toBeGreaterThan(0);
+    expect(other.texts.map(({ text }) => text)).toEqual(
+      one.texts.map(({ text }) => text)
+    );
+    one.texts.forEach((text, index) => {
+      for (const key of ['x', 'width'] as const)
+        expect(
+          Math.abs(text[key] - other.texts[index][key]),
+          `${key} of "${text.text}"`
+        ).toBeLessThan(0.5);
+    });
+    expect(await compareImages(page, [one.image, other.image])).toBeLessThan(
+      0.002
+    );
+  });
+}
