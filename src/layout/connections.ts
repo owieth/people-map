@@ -39,7 +39,7 @@ const PARTNER_STROKE: Readonly<
   divorced: 'dashed',
 };
 
-/** Parents of the same kind share a line to their child. */
+/** Parents of one kind share a line to their child, such as both adoptive parents. */
 const PARENT_KIND: Readonly<Record<ParentLinkType, string>> = {
   biological: 'birth',
   unknown: 'birth',
@@ -113,7 +113,9 @@ function connectParents(
         const sorted = parents.toSorted(
           (a, b) => (parentIndex.get(a) ?? 0) - (parentIndex.get(b) ?? 0)
         );
-        const key = `${kind}:${sorted.join('+')}`;
+        // Birth and adopted children of the same couple share a line, too.
+        const stroke = kind === 'step' ? 'dashed' : 'solid';
+        const key = `${stroke}:${sorted.join('+')}`;
         parentsOf.set(key, sorted);
         addTo(childrenOf, key, child.id);
         for (const link of links.get(kind) ?? []) addTo(linksOf, key, link);
@@ -136,7 +138,7 @@ function connectParents(
         id: `parent:${key}`,
         kind: 'parent',
         linkIds: (linksOf.get(key) ?? []).sort(),
-        stroke: key.startsWith('step') ? 'dashed' : 'solid',
+        stroke: key.startsWith('dashed') ? 'dashed' : 'solid',
         route: 'gap',
         row,
         sources,
