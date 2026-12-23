@@ -6,6 +6,8 @@ export interface MapViewportContextValue {
   readonly scale: number;
   /** From the layout to pixels inside the map view. */
   readonly toScreen: (point: Point) => Point;
+  /** Moves the map as far as needed to show an element of the overlay. */
+  readonly reveal: (element: Element) => void;
 }
 
 export const MapViewportContext = createContext<MapViewportContextValue | null>(

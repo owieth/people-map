@@ -1,4 +1,4 @@
-export { MapAnchor } from './map-anchor';
+export { MapAnchor, type MapAnchorAlignment } from './map-anchor';
 export {
   MapSvg,
   type GetCardProps,
