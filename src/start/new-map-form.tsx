@@ -1,9 +1,9 @@
 'use client';
 
-import { type FormEvent, useState, useTransition } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { type MapDocument, type MapId, ModelError } from '@/model';
 import { mapStorage, requestPersistentStorage } from '@/storage';
-import { Button, TextField } from '@/ui';
+import { Button, ErrorText, TextField, usePending } from '@/ui';
 import { MAX_NAME_LENGTH, newMapFor } from './create-map';
 import { OpenSampleButton } from './open-sample-button';
 import { storageProblem } from './storage-problem';
@@ -25,29 +25,32 @@ export function NewMapForm({
   readonly onCreated: (mapId: MapId) => void;
 }) {
   const [name, setName] = useState('');
-  const [problem, setProblem] = useState<string>();
-  const [isPending, startCreating] = useTransition();
+  const [isNameMissing, setIsNameMissing] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  const [, run] = usePending();
+  const nameRef = useRef<HTMLInputElement>(null);
 
   function create(event: FormEvent) {
     event.preventDefault();
-    if (isPending) return;
     const document = tryNewMap(name);
     if (!document) {
-      setProblem('Enter a name first.');
+      setIsNameMissing(true);
+      nameRef.current?.focus();
       return;
     }
-    startCreating(async () => {
-      const failure = await storageProblem(mapStorage.createMap(document));
-      setProblem(failure);
-      if (failure !== undefined) return;
+    run(async isMounted => {
+      const problem = await storageProblem(mapStorage.createMap(document));
+      setFailure(problem);
+      if (problem !== undefined) return;
       void requestPersistentStorage();
-      onCreated(document.id);
+      if (isMounted()) onCreated(document.id);
     });
   }
 
   return (
     <form onSubmit={create} className="flex flex-wrap items-start gap-3">
       <TextField
+        ref={nameRef}
         label="Who is in the middle?"
         labelClassName="mb-3 font-serif text-3xl text-balance sm:text-4xl"
         className="basis-full"
@@ -55,16 +58,19 @@ export function NewMapForm({
         autoFocus={autoFocus}
         maxLength={MAX_NAME_LENGTH}
         value={name}
-        error={problem}
+        error={isNameMissing ? 'Enter a name first.' : undefined}
         onValueChange={value => {
           setName(value);
-          setProblem(undefined);
+          setIsNameMissing(false);
         }}
       />
       <Button type="submit" variant="primary">
         Create map
       </Button>
       <OpenSampleButton onCreated={onCreated} />
+      <div className="basis-full empty:hidden">
+        <ErrorText>{failure}</ErrorText>
+      </div>
     </form>
   );
 }

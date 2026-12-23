@@ -2,7 +2,7 @@
 
 import { Trash2 } from 'lucide-react';
 import Link from 'next/link';
-import { type RefObject, useRef } from 'react';
+import { type RefObject, useId, useRef } from 'react';
 import { type MapListItem, mapStorage, storageErrorText } from '@/storage';
 import { Button, ConfirmDialog } from '@/ui';
 import { mapHref } from './create-map';
@@ -33,6 +33,8 @@ function MapRow({
   readonly onChange: () => void;
 }) {
   const title = map.title ?? 'Unnamed map';
+  const description = describeMap(map);
+  const descriptionId = useId();
   return (
     <li className="flex items-center gap-1 py-3">
       <div className="min-w-0 flex-1">
@@ -48,21 +50,40 @@ function MapRow({
             {title}
           </p>
         )}
-        <p className="text-sm text-pretty text-ink-muted tabular-nums">
-          {describeMap(map)}
+        <p
+          id={descriptionId}
+          className="text-sm text-pretty text-ink-muted tabular-nums"
+        >
+          {description}
         </p>
       </div>
       {map.status === 'ok' && (
-        <RenameMapDialog mapId={map.id} title={title} onRenamed={onChange} />
+        <RenameMapDialog
+          mapId={map.id}
+          title={title}
+          describedBy={descriptionId}
+          onRenamed={onChange}
+        />
       )}
       <ConfirmDialog
         trigger={
-          <Button variant="quiet" size="icon" aria-label={`Delete ${title}`}>
+          <Button
+            variant="quiet"
+            size="icon"
+            aria-label={`Delete ${title}`}
+            aria-describedby={descriptionId}
+          >
             <Trash2 aria-hidden className="size-4" />
           </Button>
         }
         title={`Delete ${title}?`}
-        description="The map and its photos are removed from this browser. This cannot be undone."
+        description={
+          <>
+            <span className="mb-2 block tabular-nums">{description}</span>
+            The map and its photos are removed from this browser. This cannot be
+            undone.
+          </>
+        }
         confirmLabel="Delete map"
         onConfirm={() => storageProblem(mapStorage.deleteMap(map.id))}
         onConfirmed={onChange}
