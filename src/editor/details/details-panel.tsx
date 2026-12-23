@@ -22,7 +22,7 @@ import { GroupList } from './group-list';
 import { PersonDetails } from './person-details';
 
 /**
- * Next to the map on wide screens, a sheet below it on small ones. It is not a
+ * Next to the map on wide or short screens, a sheet below it on others. It is not a
  * dialog, so the map and the undo shortcuts keep working.
  */
 export function DetailsPanel() {
@@ -126,7 +126,7 @@ function Panel({
       onKeyDown={closeOnEscape}
       onFocus={trackFocus}
       onBlur={trackBlur}
-      className="flex max-h-[60dvh] shrink-0 flex-col rounded-t-xl border-t border-line bg-card max-md:shadow-lg md:max-h-none md:w-96 md:rounded-none md:border-t-0 md:border-l"
+      className="flex max-h-[60dvh] min-h-0 flex-col rounded-t-xl border-t border-line bg-card shadow-lg beside:max-h-none beside:w-[min(24rem,45%)] beside:shrink-0 beside:rounded-none beside:border-t-0 beside:border-l beside:shadow-none"
     >
       <header className="flex items-start gap-2 border-b border-line py-3 pr-2 pl-5">
         <div className="min-w-0 flex-1 py-1.5">

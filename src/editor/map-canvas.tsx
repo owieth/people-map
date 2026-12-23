@@ -5,7 +5,7 @@ import { useCallback, useState } from 'react';
 import type { LayoutResult } from '@/layout';
 import { type MapDrop, MapView } from '@/map-view';
 import { type PersonId, updatePageSettings } from '@/model';
-import { Button } from '@/ui';
+import { Button, cn } from '@/ui';
 import { AddPeopleOverlay } from './add-people/add-people-overlay';
 import { useEditorState, useEditorStore } from './editor-context';
 import { focusMap } from './focus-when-shown';
@@ -53,9 +53,14 @@ function LayoutNotice({ layout }: { readonly layout: LayoutResult }) {
   const [dismissedText, setDismissedText] = useState<string>();
   const { text, actions } = readLayoutNotice(layout) ?? {};
   const action = actions?.[0];
+  const hasSelection = useEditorState(state => state.selection !== null);
   const isShown = text !== undefined && text !== dismissedText;
   return (
-    <div role="status" className="mr-auto min-w-0">
+    <div
+      role="status"
+      // Next to open details, a small screen has room for the card or for this.
+      className={cn('mr-auto min-w-0', hasSelection && 'compact:hidden')}
+    >
       {isShown && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line bg-card py-1 pr-1 pl-4 text-sm">
           <p className="py-1 text-pretty">{text}</p>
