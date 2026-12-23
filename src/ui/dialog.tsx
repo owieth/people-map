@@ -12,6 +12,8 @@ export interface DialogProps extends PopupProps {
   /** The button that opens it, if there is one. Focus returns there on closing. */
   readonly trigger?: ReactElement;
   readonly title: string;
+  /** `data-` attributes for the dialog element. */
+  readonly attributes?: Readonly<Record<`data-${string}`, string>>;
   readonly children: ReactNode;
 }
 
@@ -21,6 +23,7 @@ export function Dialog({
   onOpenChange,
   trigger,
   title,
+  attributes,
   children,
   initialFocus,
   finalFocus,
@@ -35,6 +38,7 @@ export function Dialog({
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className={DIALOG_STYLES.backdrop} />
         <BaseDialog.Popup
+          {...attributes}
           className={DIALOG_STYLES.popup}
           initialFocus={initialFocus}
           finalFocus={finalFocus}

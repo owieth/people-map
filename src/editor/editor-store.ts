@@ -37,7 +37,7 @@ export interface PhotoRequest {
 export interface EditorState {
   /** Its `revision` is out of date after a save; use `saveInfo.revision`. */
   readonly document: MapDocument;
-  /** Null when nothing is selected, or the selected person is not on the map. */
+  /** Ends when the person leaves the map; undo does not select them again. */
   readonly selection: Selection | null;
   readonly photoRequest: PhotoRequest | null;
   /** An image URL for every photo undo or redo can show. */
@@ -80,10 +80,11 @@ export interface EditorStore {
   /**
    * Stores a photo that is ready to show, then makes the edit that uses it:
    * `addPhoto(blob, (map, photoId) => updatePerson(map, id, { photoId }))`.
-   * Leaving the map waits for it. Rejects with a `StorageError`.
+   * Leaving the map waits for it, also while the photo is still being made, so pass
+   * the promise. Rejects with a `StorageError`.
    */
   readonly addPhoto: (
-    photo: Blob,
+    photo: Blob | Promise<Blob>,
     change: (document: MapDocument, photoId: PhotoId) => MapDocument
   ) => Promise<ModelError | null>;
   /** Saves now, for example before an export. Never rejects. */
@@ -121,13 +122,9 @@ export async function openEditor(
 
   function readState(): EditorState {
     const document = history.present;
-    const personId = selection?.kind === 'person' ? selection.personId : null;
-    const isGone =
-      personId !== null &&
-      !document.people.some(person => person.id === personId);
     return {
       document,
-      selection: isGone ? null : selection,
+      selection,
       photoRequest,
       photoUrls,
       canUndo: history.past.length > 0,
@@ -135,6 +132,13 @@ export async function openEditor(
       saveStatus,
       saveInfo,
     };
+  }
+
+  function isGone(target: Selection | null): boolean {
+    return (
+      target?.kind === 'person' &&
+      !history.present.people.some(person => person.id === target.personId)
+    );
   }
 
   function publish(): void {
@@ -159,6 +163,7 @@ export async function openEditor(
     const isEdited = next.present !== history.present;
     history = next;
     if (!isEdited) return;
+    if (isGone(selection)) selection = null;
     autosave.schedule(history.present);
     publish();
   }
@@ -173,7 +178,8 @@ export async function openEditor(
     }
   };
 
-  async function storePhoto(photo: Blob): Promise<PhotoId> {
+  async function storePhoto(making: Blob | Promise<Blob>): Promise<PhotoId> {
+    const photo = await making;
     const photoId = crypto.randomUUID();
     await storage.addPhoto(mapId, photoId, photo);
     photoUrls = new Map(photoUrls).set(photoId, URL.createObjectURL(photo));
@@ -199,7 +205,7 @@ export async function openEditor(
     undo: () => moveTo(undo(history)),
     redo: () => moveTo(redo(history)),
     select(next) {
-      selection = next;
+      selection = isGone(next) ? null : next;
       publish();
     },
     requestPhoto(request) {

@@ -6,6 +6,7 @@ import { type Drawing, OutputDialog } from '@/output';
 import { useEditorState, useEditorStore } from './editor-context';
 import { readLayoutNotice } from './layout-notice';
 import { layoutDocument, useLayout } from './map-layout';
+import { ALLOW_UNDO } from './shortcuts';
 
 export function OutputControl() {
   const store = useEditorStore();
@@ -29,6 +30,7 @@ export function OutputControl() {
       }
       notice={<PageNotice />}
       createDrawing={createDrawing}
+      attributes={ALLOW_UNDO}
     />
   );
 }

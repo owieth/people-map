@@ -6,6 +6,7 @@ import {
   Button,
   Dialog,
   DialogClose,
+  type DialogProps,
   downloadFile,
   ErrorText,
   toFileName,
@@ -17,7 +18,8 @@ import { ORIENTATION_NAMES, PAPER_NAMES } from './page-names';
 import { BEST_RESOLUTION, createPng, type Png } from './png';
 import { usePrintSheet } from './print-sheet';
 
-export interface OutputDialogProps extends PageFieldsProps {
+export interface OutputDialogProps
+  extends PageFieldsProps, Pick<DialogProps, 'attributes'> {
   /** What the user has to know about the map on this page. */
   readonly notice?: ReactNode;
   /** The latest map. Called at the moment of printing or saving. */
@@ -45,6 +47,7 @@ export function OutputDialog({
   onPageChange,
   notice,
   createDrawing,
+  attributes,
 }: OutputDialogProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -91,6 +94,7 @@ export function OutputDialog({
           </Button>
         }
         title="Print or save as an image"
+        attributes={attributes}
       >
         <PageFields page={page} onPageChange={onPageChange} />
         <p role="status" className="text-sm text-pretty empty:-mt-4">

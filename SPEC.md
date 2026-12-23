@@ -64,15 +64,16 @@ One store per open map (`editor-store.ts`). Read it with `useEditorState(state =
 
 - **Edits:** `edit(map => …)` applies any number of model operations as one undo step and saves. A broken rule comes back as a `ModelError`, and the map stays as it was.
 - **Typing:** pass `{ field: 'person:<id>:job' }` with each change; it becomes one undo step. On blur call `endField`, or `revertField` when the text is invalid.
-- **Photos:** everything that takes files calls `requestPhoto`, which opens the crop dialog. `addPhoto(blob, change)` stores the result and makes the edit that uses it. `photoUrls` holds the image URLs.
-- **Selection:** `select` a person or the list of groups; not undoable.
+- **Photos:** everything that takes files calls `requestPhoto`, which opens the crop dialog. `addPhoto(blob, change)` stores the result and makes the edit that uses it. `photoUrls` holds the image URLs. A photo for a person replaces theirs; without a person, each file asks for a name and becomes a new person. The stored JPEG has at most 512 × 512 px and is drawn from pixels, so nothing of the original's metadata remains.
+- **Selection:** `select` a person or the list of groups to open the details panel; not undoable. It ends when the person leaves the map, and undo does not select them again.
+- **Focus** returns to the element with the person's `data-person-id` on the map when the panel closes.
 - **Shortcuts** leave text fields and dialogs alone, except a dialog marked with `ALLOW_UNDO`.
 - **Leaving** saves and closes the map. If saving fails, the store stays in memory until the map is opened again (`editor-sessions.ts`).
 - **Slots**, one folder per issue: `add-people` (#12) on top of the map, `details` (#13) next to it, `photos` (#14) for the crop dialog. `map-canvas.tsx` holds the map.
 
 ## Output (`src/output`)
 
-- **Print** goes through the browser: it prints vectors and saves PDFs. `usePrintSheet` hides everything else on paper and draws `MapSvg` at the moment of printing, so the button and the browser's own menu give the same page. CSS sets the exact page size; browsers that ignore it need the paper chosen by hand, so the dialog names it.
+- **Print** goes through the browser: it prints vectors and saves PDFs. `usePrintSheet` hides everything else on paper and draws `MapSvg` at the moment of printing, so the button and the browser's own menu give the same page. CSS sets the exact page size; browsers that ignore it need the paper chosen by hand, so the dialog names it. The map is as wide as the page instead of a number of millimetres, which Safari enlarges.
 - **PNG** is the same `MapSvg` as a standalone SVG with photos and fonts inside, drawn on a canvas at 300 dots per inch. Above the browser's canvas limit the resolution steps down to 100, and the dialog says so. Safari may draw before photos and fonts are decoded, so the export compares the photos with the drawing and draws again until they are there.
 - **Page settings** in the dialog are ordinary, undoable edits of the map.
 - **A map that is too large** is made smaller until it fits on the one page, and the dialog says so.
@@ -90,7 +91,7 @@ Each folder has one owner at a time and exports through its `index.ts`. Unit tes
 | `src/sample`        | sample map, avatars, test fixtures       | model                                | #7           |
 | `src/project-file`  | project file export and import           | model, storage                       | #17          |
 | `src/map-view`      | SVG renderer, zoom and pan               | model, layout                        | #10          |
-| `src/output`        | print and PNG                            | map-view, layout                     | #15, #16     |
+| `src/output`        | print and PNG                            | model, map-view, layout              | #15, #16     |
 | `src/photos`        | drop, crop, re-encode                    | model, storage                       | #14          |
 | `src/editor`        | store, undo, "+" buttons, details panel  | all of the above, except sample      | #11 to #13   |
 | `src/start`         | start screen, map list                   | model, storage, sample, project-file | #5           |
