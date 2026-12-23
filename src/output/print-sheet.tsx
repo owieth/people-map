@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { getPageSizeMm } from '@/layout';
 import { MapSvg } from '@/map-view';
+import type { Orientation, Paper } from '@/model';
 import { type Drawing, getPaperArea } from './drawing';
 
 /**
@@ -33,8 +34,11 @@ export function usePrintSheet(createDrawing: () => Drawing) {
 
   /** Safari prints what it has, so the photos have to be there first. */
   async function print(): Promise<void> {
-    const { photos } = draw();
-    await Promise.allSettled([...photos.values()].map(decodeImage));
+    const { layout, photos } = draw();
+    const urls = layout.cards.flatMap(
+      ({ portrait }) => photos.get(portrait.photoId ?? '') ?? []
+    );
+    await Promise.allSettled(urls.map(decodeImage));
     window.print();
   }
 
@@ -49,22 +53,17 @@ function decodeImage(url: string): Promise<void> {
 
 function PrintSheet({ drawing }: { readonly drawing: Drawing }) {
   const { layout, photos, title } = drawing;
-  const { width, height } = getPageSizeMm(
-    layout.page.paper,
-    layout.page.orientation
-  );
+  const { paper, orientation } = layout.page;
   return createPortal(
     <div data-print-sheet="" className="hidden print:block">
-      <style>{printStyles(width, height)}</style>
+      <style>{printStyles(paper, orientation)}</style>
       <MapSvg
         layout={layout}
         photos={photos}
         title={title}
         area={getPaperArea(layout)}
         theme="print"
-        className="block"
-        width={`${width}mm`}
-        height={`${height}mm`}
+        className="block h-auto w-full"
       />
     </div>,
     // A sheet exists only after an event in the browser.
@@ -73,8 +72,20 @@ function PrintSheet({ drawing }: { readonly drawing: Drawing }) {
   );
 }
 
-/** Dialogs set styles on the page itself, so these have to win. */
-function printStyles(width: number, height: number): string {
+/** Less than the empty margin of the map, in millimetres. */
+const CUT_MM = 9;
+
+/**
+ * Dialogs set styles on the page itself, so these have to win.
+ *
+ * The map fills the width of the page and is not sized in millimetres, because
+ * Safari enlarges those when printing, and a browser that ignores `@page` may
+ * use other paper. The sheet ends a little above the bottom of the page: with
+ * margins added by the browser, a full page would continue on a second one.
+ * Heights relative to the page do not work in Safari.
+ */
+function printStyles(paper: Paper, orientation: Orientation): string {
+  const { width, height } = getPageSizeMm(paper, orientation);
   return `
 @page { size: ${width}mm ${height}mm; margin: 0; }
 @media print {
@@ -89,6 +100,6 @@ function printStyles(width: number, height: number): string {
     background: none !important;
   }
   body > :not([data-print-sheet]) { display: none !important; }
-  [data-print-sheet] { height: ${height}mm; overflow: hidden; break-inside: avoid; }
+  [data-print-sheet] { aspect-ratio: ${width} / ${height - CUT_MM}; overflow: hidden; break-inside: avoid; }
 }`;
 }
