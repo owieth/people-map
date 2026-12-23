@@ -64,7 +64,10 @@ export function PageFields({ page, onPageChange }: PageFieldsProps) {
         </div>
         <div className="mt-1 grid grid-cols-2 gap-x-4">
           {DETAIL_KEYS.map(key => (
-            <label key={key} className="flex h-9 items-center gap-2.5">
+            <label
+              key={key}
+              className="flex h-9 items-center gap-2.5 pointer-coarse:h-11"
+            >
               <Checkbox.Root
                 value={key}
                 className="flex size-5 shrink-0 items-center justify-center rounded-sm border border-ink-muted bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent data-checked:border-accent data-checked:bg-accent data-checked:text-on-accent"
@@ -109,7 +112,10 @@ function Choice<Option extends string>({
       </div>
       <div className="mt-1 flex flex-col">
         {options.map(option => (
-          <label key={option} className="flex h-9 items-center gap-2.5">
+          <label
+            key={option}
+            className="flex h-9 items-center gap-2.5 pointer-coarse:h-11"
+          >
             <Radio.Root
               value={option}
               className="flex size-5 shrink-0 items-center justify-center rounded-full border border-ink-muted bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent data-checked:border-accent data-checked:bg-accent"

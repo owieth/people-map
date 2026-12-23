@@ -63,7 +63,7 @@ export function NameForm({
         label={label}
         labelClassName="text-accent max-w-52 truncate"
         className="w-52"
-        controlClassName="h-9"
+        controlClassName="h-9 pointer-coarse:h-11"
         placeholder={placeholder}
         autoFocus
         enterKeyHint="done"
