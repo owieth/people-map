@@ -17,7 +17,8 @@ import {
   type Viewport,
 } from './viewport';
 
-const DRAG_THRESHOLD = 4;
+/** A finger is less steady than a mouse. */
+const DRAG_THRESHOLD = { mouse: 4, touch: 10 } as const;
 const MAX_WHEEL_STEP = 30;
 const LINE_HEIGHT = 16;
 
@@ -36,6 +37,12 @@ function middle(points: readonly Point[]): Point {
 function spread(points: readonly Point[]): number {
   const [a, b = a] = points;
   return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+/** Pixels per wheel step; Firefox may count in lines or pages. */
+function wheelUnit({ deltaMode }: WheelEvent, pageHeight: number): number {
+  if (deltaMode === WheelEvent.DOM_DELTA_LINE) return LINE_HEIGHT;
+  return deltaMode === WheelEvent.DOM_DELTA_PAGE ? pageHeight : 1;
 }
 
 /** Zoom and pan by wheel, trackpad, pointer and touch. */
@@ -59,9 +66,12 @@ export function useViewport(
 
   const change = (next: (current: Viewport, size: Size) => Viewport) => {
     if (!size) return;
-    setMoved(current =>
-      clampViewport(next(place(current, size), size), area, size)
-    );
+    setMoved(current => {
+      const placed = place(current, size);
+      const changed = next(placed, size);
+      // Staying put must not end the automatic fit.
+      return changed === placed ? current : clampViewport(changed, area, size);
+    });
   };
 
   const zoom = (factor: number, anchor?: Point) =>
@@ -82,8 +92,7 @@ export function useViewport(
 
   const onWheel = useEffectEvent((event: WheelEvent) => {
     event.preventDefault();
-    const unit =
-      event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_HEIGHT : 1;
+    const unit = wheelUnit(event, size?.height ?? 0);
     if (event.ctrlKey || event.metaKey) {
       const step = Math.min(
         Math.max(event.deltaY * unit, -MAX_WHEEL_STEP),
@@ -162,7 +171,9 @@ export function useViewport(
           return;
         const point = pointIn(event);
         if (!isDragging.current) {
-          if (spread([dragStart.current, point]) < DRAG_THRESHOLD) return;
+          const threshold =
+            DRAG_THRESHOLD[event.pointerType === 'touch' ? 'touch' : 'mouse'];
+          if (spread([dragStart.current, point]) < threshold) return;
           isDragging.current = true;
         }
         // Not on pointer down: a captured pointer sends its click elsewhere.

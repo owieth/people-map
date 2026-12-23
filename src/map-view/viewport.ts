@@ -118,34 +118,45 @@ export function zoomAt(
   };
 }
 
-/** The smallest move that brings `rect` fully on screen. */
+const REVEAL_MARGIN = 16;
+/** Room for the zoom controls. */
+const REVEAL_MARGIN_BOTTOM = 72;
+
+/** The smallest move that brings `rect` fully on screen; none if it already is. */
 export function revealRect(
   viewport: Viewport,
   rect: Rect,
   size: Size
 ): Viewport {
-  const padding = 16 / viewport.scale;
+  const { scale } = viewport;
+  const before = REVEAL_MARGIN / scale;
   const revealAxis = (
     start: number,
-    visible: number,
     from: number,
-    length: number
+    length: number,
+    visible: number,
+    after: number
   ) => {
-    const first = from - padding;
-    const last = from + length + padding - visible;
+    const first = from - before;
+    const last = from + length + after - visible;
     // Something larger than the screen shows its beginning.
     return first < last ? first : clamp(start, last, first);
   };
-  return {
-    ...viewport,
-    x: revealAxis(viewport.x, size.width / viewport.scale, rect.x, rect.width),
-    y: revealAxis(
-      viewport.y,
-      size.height / viewport.scale,
-      rect.y,
-      rect.height
-    ),
-  };
+  const x = revealAxis(
+    viewport.x,
+    rect.x,
+    rect.width,
+    size.width / scale,
+    before
+  );
+  const y = revealAxis(
+    viewport.y,
+    rect.y,
+    rect.height,
+    size.height / scale,
+    REVEAL_MARGIN_BOTTOM / scale
+  );
+  return x === viewport.x && y === viewport.y ? viewport : { x, y, scale };
 }
 
 export function findCardAt(

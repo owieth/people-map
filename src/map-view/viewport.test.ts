@@ -75,13 +75,15 @@ describe('the viewport', () => {
   it('moves only as far as needed to show a card', () => {
     const viewport = { x: 0, y: 0, scale: 2 };
     const visible = { x: 100, y: 100, width: 50, height: 50 };
-    expect(revealRect(viewport, visible, size)).toEqual(viewport);
+    expect(revealRect(viewport, visible, size)).toBe(viewport);
     const outside = { x: 600, y: 100, width: 50, height: 50 };
     expect(revealRect(viewport, outside, size)).toEqual({
       x: 158,
       y: 0,
       scale: 2,
     });
+    const below = { x: 100, y: 400, width: 50, height: 50 };
+    expect(revealRect(viewport, below, size).y).toBe(136);
   });
 });
 
