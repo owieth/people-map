@@ -20,6 +20,7 @@ import { layoutMap } from './layout-map';
 import { fitsPage, MIN_NAME_SIZE } from './page-size';
 import { createScale } from './scale';
 import {
+  createLongRow,
   createRandomMap,
   createWideFamily,
   findLooseEnds,
@@ -124,7 +125,8 @@ describe.each(PAGES)(
         if (!fitsPage(layout)) largeCount += 1;
       }
       // Before siblings could share a column, 34 did not fit on A4 portrait.
-      expect(largeCount).toBeLessThanOrEqual(page.paper === 'a4' ? 6 : 0);
+      const isTight = page.paper === 'a4' && page.orientation === 'portrait';
+      expect(largeCount).toBeLessThanOrEqual(isTight ? 1 : 0);
     });
   }
 );
@@ -356,7 +358,10 @@ describe('fitting', () => {
       outcomes.add(`${names}, ${fitsPage(layout) ? 'fits' : 'too big'}`);
       if (names === 'cut') {
         expect(layout.warnings).toMatchObject([
-          { code: 'names-cut', suggestions: ['use-a3'] },
+          {
+            code: 'names-cut',
+            suggestions: expect.arrayContaining(['use-a3']),
+          },
         ]);
       }
     }
@@ -387,7 +392,7 @@ describe('fitting', () => {
         ({ code, suggestions }) => [code, suggestions] as const
       );
     expect(suggestionsFor(150, A4)).toEqual([
-      ['does-not-fit', ['use-a3']],
+      ['does-not-fit', ['use-a3', 'use-portrait']],
       // A3 has no room for details either.
       ['details-dropped', []],
     ]);
@@ -401,7 +406,7 @@ describe('fitting', () => {
   });
 
   it('suggests landscape first when that alone is enough', () => {
-    const document = createWideFamily(15);
+    const document = createLongRow(8);
     const portrait = draw(document, {
       paper: 'a4',
       orientation: 'portrait',
@@ -422,7 +427,7 @@ describe('fitting', () => {
     const seen = new Set<string>();
     const documents = [
       ...[1, 2, 4, 8].map(seed => createRandomMap(seed)),
-      ...[15, 61].map(createWideFamily),
+      ...[25, 61].map(createWideFamily),
     ];
     for (const document of documents) {
       for (const orientation of ORIENTATIONS) {
@@ -450,12 +455,14 @@ describe('fitting', () => {
                 ? { paper: 'a3' }
                 : suggestion === 'use-landscape'
                   ? { orientation: 'landscape' }
-                  : {
-                      visibleDetails:
-                        warning.code === 'details-dropped'
-                          ? warning.details
-                          : [],
-                    };
+                  : suggestion === 'use-portrait'
+                    ? { orientation: 'portrait' }
+                    : {
+                        visibleDetails:
+                          warning.code === 'details-dropped'
+                            ? warning.details
+                            : [],
+                      };
             const after = draw(document, { ...page, ...changes });
             expect(
               problemWith(warning.code, after),
@@ -469,10 +476,10 @@ describe('fitting', () => {
       'details-dropped hide-details',
       'details-dropped use-a3',
       'details-dropped use-landscape',
+      'details-dropped use-portrait',
       'does-not-fit use-a3',
       'does-not-fit use-landscape',
       'names-cut use-a3',
-      'names-cut use-landscape',
     ]);
   });
 
@@ -483,6 +490,20 @@ describe('fitting', () => {
     });
     expect(layout.smallestNameSize).toBeLessThan(9);
     expect(layout.warnings).toEqual([]);
+  });
+
+  it('keeps details rather than sharing columns for larger names', () => {
+    const page = { paper: 'a3', orientation: 'portrait' } as const;
+    expect(draw(createWideFamily(25), page).warnings).toEqual([]);
+  });
+
+  it('suggests portrait when it is the better page', () => {
+    const landscape = draw(FIXTURES.sample, A4);
+    expect(landscape.warnings).toMatchObject([
+      { suggestions: ['use-portrait', 'use-a3', 'hide-details'] },
+    ]);
+    const portrait = draw(FIXTURES.sample, { ...A4, orientation: 'portrait' });
+    expect(portrait.warnings).toEqual([]);
   });
 
   it('prefers siblings side by side over the largest names', () => {

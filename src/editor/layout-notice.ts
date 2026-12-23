@@ -31,6 +31,10 @@ const ACTIONS: Readonly<Record<FitSuggestion, PageAction | undefined>> = {
     label: 'Turn the page sideways',
     page: { orientation: 'landscape' },
   },
+  'use-portrait': {
+    label: 'Turn the page upright',
+    page: { orientation: 'portrait' },
+  },
   'use-a3': { label: 'Use A3 paper', page: { paper: 'a3' } },
   // Only the user knows which of the details still shown matters less.
   'hide-details': undefined,

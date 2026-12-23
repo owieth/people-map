@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { layoutMap, type LayoutResult, textMeasurer } from '@/layout';
-import { createWideFamily } from '@/layout/testing';
+import { createLongRow } from '@/layout/testing';
 import { FIXTURES } from '@/sample/fixtures';
 import { getPaperArea } from './drawing';
 
@@ -19,7 +19,7 @@ describe('getPaperArea', () => {
   });
 
   it('shrinks a map that is too large into the margins', () => {
-    const layout = layoutOf(createWideFamily(68));
+    const layout = layoutOf(createLongRow(8));
     const { page, bounds, warnings } = layout;
     expect(warnings[0]?.code).toBe('does-not-fit');
 

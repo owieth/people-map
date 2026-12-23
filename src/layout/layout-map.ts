@@ -39,12 +39,12 @@ function listWarnings(
       result: fit({ ...settings, paper: 'a3' }),
     });
   }
-  if (settings.orientation === 'portrait') {
-    pages.push({
-      suggestion: 'use-landscape',
-      result: fit({ ...settings, orientation: 'landscape' }),
-    });
-  }
+  const other = settings.orientation === 'portrait' ? 'landscape' : 'portrait';
+  const turn = `use-${other}` as const;
+  pages.push({
+    suggestion: turn,
+    result: fit({ ...settings, orientation: other }),
+  });
   /** `measure` says how much is wrong; `solved` is its value without a problem. */
   const listPages = (measure: (fit: Fit) => number, solved: number) => {
     const helpful = pages
@@ -57,8 +57,8 @@ function listWarnings(
     return helpful
       .toSorted(
         (a, b) =>
-          Number(b.suggestion === 'use-landscape' && b.isEnough) -
-          Number(a.suggestion === 'use-landscape' && a.isEnough)
+          Number(b.suggestion === turn && b.isEnough) -
+          Number(a.suggestion === turn && a.isEnough)
       )
       .map(({ suggestion }) => suggestion);
   };

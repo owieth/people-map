@@ -106,10 +106,12 @@ function listSteps(
   ];
 }
 
+/** Larger names are not worth the details they would cost. */
 function isWorthMerging(plain: Step, merged: Step): boolean {
+  const saved = plain.dropped.length - merged.dropped.length;
   return (
-    merged.nameSize >= plain.nameSize * MERGED_GAIN ||
-    merged.dropped.length < plain.dropped.length
+    saved > 0 ||
+    (saved === 0 && merged.nameSize >= plain.nameSize * MERGED_GAIN)
   );
 }
 
@@ -240,11 +242,9 @@ export function createFitter({
       return undefined;
     }
 
-    /** Whether the tree is wider than this, however its cards are stacked. */
+    /** Whether the tree is wider than this without stacks. */
     function isTooWide(maxWidth: number): boolean {
-      return !Array.from({ length: MAX_STACK_SIZE }).some((_, index) =>
-        drawTree(index + 1, isMergeable, maxWidth)
-      );
+      return !drawTree(1, false, maxWidth);
     }
 
     return { drawMap, isTooWide };
@@ -361,23 +361,19 @@ export function createFitter({
 
     /** Uses the height of the page when its width keeps the names small. */
     function findLargest(): Attempt | undefined {
-      const plain = findFirst(steps, attempts());
-      const merged = isMergeable
-        ? findFirst(steps, attempts({ shape: MERGED }))
-        : undefined;
+      const find = (shape: Shape) => {
+        const attempt = findFirst(steps, attempts({ shape }));
+        return attempt && restoreDetails(attempt, printable);
+      };
+      const plain = find(PLAIN);
+      const merged = isMergeable ? find(MERGED) : undefined;
       if (plain && merged) {
         return isWorthMerging(plain.step, merged.step) ? merged : plain;
       }
-      return (
-        plain ??
-        merged ??
-        findFirst(listNarrowShapes(), shape =>
-          findFirst(steps, attempts({ shape }))
-        )
-      );
+      return plain ?? merged ?? findFirst(listNarrowShapes(), find);
     }
 
-    /** Narrow cards only help when it is the tree that is too wide. */
+    /** Narrow cards only help when the width of the tree is a problem. */
     function listNarrowShapes(): readonly Shape[] {
       const hidden = new Set(droppable);
       const details = visible.filter(key => !hidden.has(key));
@@ -410,7 +406,7 @@ export function createFitter({
 
     const largest = findLargest() ?? cutNames();
     if (largest) {
-      return describe(loosen(unstack(restoreDetails(largest, printable))), 1);
+      return describe(loosen(unstack(largest)), 1);
     }
     const shapes = listShapes();
     for (let excess = EXCESS_STEP; ; excess *= EXCESS_STEP) {

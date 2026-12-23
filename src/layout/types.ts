@@ -121,7 +121,8 @@ export interface ClusterLayout {
   readonly personIds: readonly PersonId[];
 }
 
-export type FitSuggestion = 'use-landscape' | 'use-a3' | 'hide-details';
+export type FitSuggestion =
+  'use-landscape' | 'use-portrait' | 'use-a3' | 'hide-details';
 
 /** `suggestions` holds only what could still help, most useful first. */
 export type LayoutWarning =

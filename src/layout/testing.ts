@@ -676,6 +676,40 @@ export function createWideFamily(seed: number): MapDocument {
   };
 }
 
+/** One long row that cannot be stacked: someone with many former partners. */
+export function createLongRow(
+  partnerCount: number,
+  page: MapDocument['page'] = {
+    paper: 'a4',
+    orientation: 'portrait',
+    visibleDetails: [],
+  }
+): MapDocument {
+  const partnerIds = Array.from({ length: partnerCount }, (_, i) => `p${i}`);
+  return {
+    schemaVersion: 1,
+    id: 'long-row',
+    title: 'Long row',
+    centerPersonId: 'center',
+    revision: 0,
+    page,
+    people: ['center', ...partnerIds].map((id, order) => ({
+      id,
+      name: `Robin Hale ${order}`,
+      order,
+    })),
+    parentLinks: [],
+    partnerLinks: partnerIds.map(id => ({
+      id: `partner-${id}`,
+      personIds: ['center', id],
+      type: 'divorced',
+    })),
+    siblingLinks: [],
+    groups: [],
+    memberships: [],
+  };
+}
+
 /** The same map with every stored list, and the ends of every pair, in another order. */
 export function shuffleMap(document: MapDocument, seed: number): MapDocument {
   const random = createRandom(seed);
