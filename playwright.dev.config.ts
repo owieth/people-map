@@ -9,6 +9,8 @@ export default defineConfig({
   ...exportConfig,
   testDir: './e2e/dev-server',
   testIgnore: [],
+  // A retry meets a warm server and would hide a problem of the first start.
+  retries: 0,
   use: { ...exportConfig.use, baseURL: url },
   webServer: {
     command: 'pnpm dev',
