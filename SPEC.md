@@ -19,18 +19,19 @@ A website that runs locally and draws a printable one-page map of the people aro
 
 ## Data model (`src/model`)
 
-`MapDocument` is plain JSON: `schemaVersion`, `id`, `title`, `centerPersonId`, `revision`, and lists of the records below. Records refer to each other by id. List order carries no meaning; `order` fields do.
+`MapDocument` is plain JSON: `schemaVersion`, `id`, `title`, `centerPersonId`, `revision`, `page` (paper, orientation, visible details), and lists of the records below. Page settings are per map, so they are undoable and part of the project file. Records refer to each other by id. List order carries no meaning; `order` fields do.
 
 | Record | Fields |
 | --- | --- |
 | `Person` | `id`, `name`, `order`; optional `nickname`, `photoId`, `birthday` (`month`, `day`, optional `year`), `job`, `workplace`, `location`, `note`, `customLabel`, `deceased`, `gender` |
 | `ParentLink` | `parentId`, `childId`, type: biological, adoptive, step, unknown |
 | `PartnerLink` | two people, type: partner, married, separated, divorced, widowed |
-| `SiblingLink` | two people. Only for siblings whose shared parents are not on the map |
+| `SiblingLink` | two people, for siblings whose shared parents are not on the map. Ignored once the two share a parent |
 | `Group` | `name`, type (friends, work, club, other), `order` |
 | `Membership` | `personId`, `groupId`, `primary` |
 
 - **Gender** (female, male, unspecified) is optional. "Maternal grandmother" cannot be derived from links alone. "+ Mother" and "+ Father" set it; without it labels are neutral ("Grandparent", "Sibling").
+- **Sibling links:** "+ Mother" and "+ Father" link the new parent to the person and to everyone joined to them by sibling links, as one undo step.
 - **Rules:** no self links, ancestor cycles or duplicate links; exactly one primary group for a person who has groups; the centre person cannot be removed; birthdays are real dates (29 February without a year is valid).
 - **Operations** are pure: document and ids in, new document out, `ModelError` when a rule is broken. Callers create the ids. Removing a person removes their links and memberships.
 - **Revision** belongs to storage, which raises it on each save and rejects a stale one. Operations and undo never change it.
@@ -38,7 +39,7 @@ A website that runs locally and draws a printable one-page map of the people aro
 
 ## Layout (`src/layout`)
 
-A pure function of document, labels, page, visible details and text measurer. No DOM, clock, randomness or physics. Units are points (1/72 inch), so 7 pt in the layout is 7 pt on paper.
+A pure function of document, labels, page, visible details and text measurer. No DOM, clock, randomness or physics. Units are points (1/72 inch), so 7 pt in the layout is 7 pt on paper. Labels are display text only; the layout works out positions from the links itself, using the shared family index in `src/model`.
 
 1. **Place** each person once. Family goes in the tree; other relatives in "More family"; everyone else in their primary group; people with neither in "Others". Sort by `order`, then id.
 2. **Tree rows:** grandparents (father's side left, mother's side right), parents, then siblings, centre person (largest card) and partner, then children. The partner's parents and siblings form a small tree on the partner's side.
@@ -46,7 +47,7 @@ A pure function of document, labels, page, visible details and text measurer. No
 4. **Cluster** groups around the tree as labelled blocks, without lines.
 5. **Fit:** shrink names to 9 pt, then drop details one at a time (birthday, other groups, location, workplace, job, nickname), then shrink to 7 pt. If it still does not fit, return a layout larger than the page, without overlaps, plus a warning that suggests landscape, A3 or hiding details.
 
-**Text measurement** uses an advance-width table generated from the self-hosted font files, so Node and every browser agree. The result holds final positions and wrapped text lines; the renderer only draws them.
+**Text measurement** uses an advance-width table generated from the self-hosted font files, so Node and every browser agree. The result holds final positions and wrapped text lines; the renderer only draws them. It takes photos as a map from `photoId` to image URL, so it never touches storage; PNG export passes data URLs.
 
 ## File structure
 
@@ -63,12 +64,12 @@ Each folder has one owner at a time and exports through its `index.ts`. Unit tes
 | `src/map-view` | SVG renderer, zoom and pan | model, layout | #10 |
 | `src/output` | print and PNG | map-view, layout | #15, #16 |
 | `src/photos` | drop, crop, re-encode | model, storage | #14 |
-| `src/editor` | store, undo, "+" buttons, details panel | all of the above | #11 to #13 |
-| `src/start` | start screen, map list | model, storage, sample | #5 |
-| `src/ui` | shared primitives, `cn` | nothing | all |
+| `src/editor` | store, undo, "+" buttons, details panel | all of the above, except sample | #11 to #13 |
+| `src/start` | start screen, map list | model, storage, sample, project-file | #5 |
+| `src/ui` | shared primitives, `cn` | nothing | #2, then all |
 | `src/app` | routes, global styles, fonts | everything | #2 |
 
-`model`, `relationships` and `layout` are type-checked without DOM types and must not import React.
+Folders with React components may also import `ui`. Any folder may import `src/config.ts`. Tests may import anything, so they can share the fixtures in `sample`. `model`, `relationships` and `layout` are type-checked without DOM types and must not import React. ESLint enforces these rules.
 
 ## Dependencies
 
@@ -95,7 +96,7 @@ M0 spec (#1) → M1 foundation (#2 to #5, #7) → M2 layout (#6, #8 to #10) → 
 
 | Question | Default |
 | --- | --- |
-| Siblings without known parents? | `SiblingLink`; parent links win once parents are added |
+| Siblings without known parents? | Join them with a `SiblingLink` |
 | Someone with no family link and no group? | An "Others" cluster |
 | Birthday with only a year? | Not supported; it can go in the note |
 | Default paper? | A3 landscape for the sample, A4 landscape for new maps |
