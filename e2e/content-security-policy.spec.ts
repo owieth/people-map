@@ -31,48 +31,50 @@ test('the page cannot reach another address or run injected code', async ({
       document.body.append(
         Object.assign(document.createElement(tag), properties)
       );
-    const attempts: Record<string, () => unknown> = {
-      fetch: () => fetch(url).catch(() => undefined),
-      beacon: () => navigator.sendBeacon(url, 'names'),
-      image: () => add('img', { src: `${url}a.png` }),
-      frame: () => add('iframe', { src: url }),
-      script: () => add('script', { src: `${url}a.js` }),
-      'inline script': () => add('script', { textContent: 'window.ran = 1' }),
-      stylesheet: () => add('link', { rel: 'stylesheet', href: `${url}a.css` }),
-      form: () => {
-        add('form', { action: url, id: 'outside' });
+    const attempts = [
+      () => fetch(`${url}fetch`).catch(() => undefined),
+      () => navigator.sendBeacon(`${url}beacon`, 'names'),
+      () => add('img', { src: `${url}image` }),
+      () => add('iframe', { src: `${url}frame` }),
+      () => add('script', { src: `${url}script` }),
+      () => add('script', { textContent: 'window.ran = 1' }),
+      () => add('link', { rel: 'stylesheet', href: `${url}stylesheet` }),
+      () => new Worker('/worker'),
+      () => {
+        add('form', { action: `${url}form`, id: 'outside' });
         (document.getElementById('outside') as HTMLFormElement).submit();
       },
-    };
-    const directives: Record<string, string> = {};
-    for (const [name, attempt] of Object.entries(attempts)) {
-      directives[name] = await new Promise<string>(resolve => {
-        const timer = setTimeout(() => resolve('nothing stopped it'), 2000);
-        document.addEventListener(
-          'securitypolicyviolation',
-          event => {
-            clearTimeout(timer);
-            resolve(event.effectiveDirective);
-          },
-          { once: true }
-        );
+    ];
+    const directives: string[] = [];
+    document.addEventListener('securitypolicyviolation', event =>
+      directives.push(event.effectiveDirective)
+    );
+    for (const attempt of attempts) {
+      try {
         attempt();
-      });
+      } catch {
+        // Some browsers also throw.
+      }
     }
-    return { directives, ran: 'ran' in window };
+    const deadline = Date.now() + 5000;
+    while (directives.length < attempts.length && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    return { directives: directives.sort(), ran: 'ran' in window };
   });
 
   expect(stopped).toEqual({
-    directives: {
-      fetch: 'connect-src',
-      beacon: 'connect-src',
-      image: 'img-src',
-      frame: 'frame-src',
-      script: 'script-src-elem',
-      'inline script': 'script-src-elem',
-      stylesheet: 'style-src-elem',
-      form: 'form-action',
-    },
+    directives: [
+      'connect-src', // fetch
+      'connect-src', // beacon
+      'form-action',
+      'frame-src',
+      'img-src',
+      'script-src-elem', // file
+      'script-src-elem', // inline
+      'style-src-elem',
+      'worker-src',
+    ],
     ran: false,
   });
   expect(outside).toEqual([]);
