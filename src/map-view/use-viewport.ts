@@ -48,7 +48,9 @@ function wheelUnit({ deltaMode }: WheelEvent, pageHeight: number): number {
 /** Zoom and pan by wheel, trackpad, pointer and touch. */
 export function useViewport(
   containerRef: RefObject<HTMLElement | null>,
-  area: Rect
+  area: Rect,
+  /** Stays on screen when the view gets smaller, as when a panel opens. */
+  keepVisible?: Rect
 ) {
   const [size, setSize] = useState<Size | null>(null);
   // While null the whole map is shown, also after a resize.
@@ -116,12 +118,22 @@ export function useViewport(
     lastGestureScale.current = scale;
   });
 
+  const onResize = useEffectEvent((size: Size | null) => {
+    setSize(size);
+    if (!size || !keepVisible) return;
+    setMoved(
+      current =>
+        current &&
+        revealRect(clampViewport(current, area, size), keepVisible, size)
+    );
+  });
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
-      setSize(width > 0 && height > 0 ? { width, height } : null);
+      onResize(width > 0 && height > 0 ? { width, height } : null);
     });
     observer.observe(container);
     // React listens passively, which would not stop the page from zooming.
