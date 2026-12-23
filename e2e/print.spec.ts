@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { layoutMap, textMeasurer } from '../src/layout';
 import { deriveRelationshipLabels } from '../src/relationships';
-import { createWideFamily } from '../src/layout/testing';
+import { createLongRow } from '../src/layout/testing';
 import { FIXTURES } from '../src/sample/fixtures';
 import { createSampleMap } from '../src/sample/sample-map';
 import { openDocument, openSample } from './open-map';
@@ -115,7 +115,7 @@ test('the dialog offers what makes a map fit that is too large', async ({
   page,
   browserName,
 }) => {
-  const map = createWideFamily(15);
+  const map = createLongRow(8);
   await openDocument(page, map);
   await openDialog(page);
   const status = page.getByRole('dialog').getByRole('status');
@@ -128,7 +128,7 @@ test('the dialog offers what makes a map fit that is too large', async ({
   ]);
   await status.getByRole('button', { name: 'Turn the page sideways' }).click();
   await expect(page.getByRole('radio', { name: 'Landscape' })).toBeChecked();
-  await expect(status).not.toContainText('too large');
+  await expect(status).toHaveText('Everything fits on the page now.');
   await expect(status).toBeFocused();
   if (browserName !== 'chromium') return;
   const [sheet] = await print(page);

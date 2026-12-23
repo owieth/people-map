@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { updatePageSettings } from '@/model';
 import { type Drawing, OutputDialog } from '@/output';
 import { Button } from '@/ui';
@@ -39,7 +40,8 @@ export function OutputControl() {
 function PageNotice() {
   const store = useEditorStore();
   const notice = readLayoutNotice(useLayout());
-  if (!notice) return null;
+  const [hasHelped, setHasHelped] = useState(false);
+  if (!notice) return hasHelped && 'Everything fits on the page now.';
   return (
     <div className="flex flex-col items-start gap-2">
       <p>{notice.text}</p>
@@ -55,6 +57,7 @@ function PageNotice() {
                   .closest<HTMLElement>('[role="status"]')
                   ?.focus();
                 store.edit(map => updatePageSettings(map, page));
+                setHasHelped(true);
               }}
             >
               {label}
