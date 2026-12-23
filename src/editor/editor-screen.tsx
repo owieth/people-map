@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { MapId } from '@/model';
 import { type StorageError, storageErrorText } from '@/storage';
 import { DetailsPanel } from './details/details-panel';
+import { GroupsButton } from './details/groups-button';
 import { EditorContext } from './editor-context';
 import { FileControl } from './file-control';
 import { focusWhenShown, MAP_ELEMENT_ID } from './focus-when-shown';
@@ -51,6 +52,7 @@ function OpenEditor({
             <MapTitle />
           </div>
           <SaveState />
+          <GroupsButton />
           <FileControl />
           <UndoButtons />
         </header>
