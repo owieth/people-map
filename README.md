@@ -29,7 +29,7 @@ To see what a finished map looks like, choose **Open the sample map**. Its peopl
 ### Add people
 
 1. Type a name under **Who is in the middle?** and choose **Create map**.
-2. Select someone in the family. The **+** buttons add a father, mother, sibling, partner or child. Type a name and press Enter.
+2. Select someone in the family. The **+** buttons add a father, mother, sibling, partner or child. Type a name and press Enter; Escape cancels.
 3. For friends, colleagues and others, choose **+ Group**, name the group, then add its people.
 4. Fill in the details in the panel: job, birthday, family links and more.
 
