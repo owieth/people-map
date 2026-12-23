@@ -45,6 +45,7 @@ export interface EditorSnapshot {
 export interface SaveToFileProps {
   /** Of the last save in this browser. */
   readonly saveInfo: SaveInfo;
+  readonly hasUnsavedEdits: boolean;
   /** Stores the latest edits, then resolves with the map as it is on screen. */
   readonly saveEdits: () => Promise<EditorSnapshot>;
 }
@@ -53,14 +54,22 @@ export interface SaveToFileProps {
  * When the map was last saved to a file, and a button to do it. Give it another
  * `key` for another map.
  */
-export function SaveToFile({ saveInfo, saveEdits }: SaveToFileProps) {
+export function SaveToFile({
+  saveInfo,
+  hasUnsavedEdits,
+  saveEdits,
+}: SaveToFileProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [exported, setExported] = useState<SaveInfo>();
   const [isPending, run] = usePending();
 
-  const info =
+  const latest =
     exported && exported.revision >= saveInfo.revision ? exported : saveInfo;
+  const info = {
+    ...latest,
+    isFileCurrent: latest.isFileCurrent && !hasUnsavedEdits,
+  };
   const status = fileStatusText(info);
 
   function changeOpen(open: boolean) {

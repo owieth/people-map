@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { writeProjectFile } from '../src/project-file/format';
 import { createSampleMap } from '../src/sample/sample-map';
@@ -78,4 +79,100 @@ test('a photo with a good header and broken content is rejected', async ({
   await expect(page.getByText('This file is damaged.')).toBeVisible();
   await page.reload();
   await expect(page.getByText('No maps yet.')).toBeVisible();
+});
+
+const saveToFile = (page: Page) =>
+  page.getByRole('button', { name: 'Save to file' });
+
+/** The stored map without its id, and every photo byte. */
+function readStoredMap(page: Page) {
+  return page.evaluate(async () => {
+    const result = <T>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    const database = await result(indexedDB.open('people-map'));
+    const all = (name: string) =>
+      result(database.transaction(name).objectStore(name).getAll());
+    const [maps, photos] = [await all('maps'), await all('photos')];
+    database.close();
+    return {
+      maps: maps.map(({ document }) => ({
+        ...document,
+        id: null,
+        revision: null,
+      })),
+      photos: photos.map(({ photoId, type, bytes }) => ({
+        photoId,
+        type,
+        bytes: [...new Uint8Array(bytes)].join(),
+      })),
+    };
+  });
+}
+
+test('saving to a file, deleting everything and importing restores the map', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open the sample map' }).click();
+  const title = page.getByLabel('Map title');
+  await title.fill('Clara / everyone');
+  await expect(page.getByText('Not in a file yet')).toBeVisible();
+
+  await saveToFile(page).click();
+  const dialog = page.getByRole('dialog', { name: 'Save this map to a file' });
+  await expect(dialog).toContainText('details and photos of other people');
+  const { violations } = await new AxeBuilder({ page })
+    .exclude('[data-base-ui-focus-guard]')
+    .analyze();
+  expect(violations.map(({ id }) => id)).toEqual([]);
+  const downloading = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Save file' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('Clara everyone.people-map.json');
+  await expect(dialog).toBeHidden();
+  await expect(saveToFile(page)).toBeFocused();
+  await expect(page.getByText(/^In a file since/)).toBeVisible();
+  const saved = await readStoredMap(page);
+  expect(saved.photos).toHaveLength(24);
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Delete all local data' }).click();
+  await page.getByRole('button', { name: 'Delete everything' }).click();
+  await expect(page.getByText('No maps yet.')).toBeVisible();
+  expect(await readStoredMap(page)).toEqual({ maps: [], photos: [] });
+
+  await chooseFile(page, await readFile(await download.path()));
+  await expect(title).toHaveValue('Clara / everyone');
+  await expect(page.getByText(/^In a file since/)).toBeVisible();
+  expect(await readStoredMap(page)).toEqual(saved);
+
+  await title.fill('Clara and everyone');
+  await expect(page.getByText(/^Changed since the file of/)).toBeVisible();
+});
+
+test('a file can be made when the browser has no space left', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open the sample map' }).click();
+  const title = page.getByLabel('Map title');
+  await expect(title).toBeVisible();
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    };
+  });
+  await title.fill('Not stored');
+  await saveToFile(page).click();
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save file' }).click();
+  const file = await readFile(await (await downloading).path(), 'utf8');
+  expect(JSON.parse(file).map.title).toBe('Not stored');
+  expect(JSON.parse(file).photos).toHaveLength(24);
+  await expect(
+    page.getByRole('dialog').getByText('still not saved in this browser')
+  ).toBeVisible();
 });

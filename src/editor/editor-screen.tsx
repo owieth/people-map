@@ -6,6 +6,7 @@ import type { MapId } from '@/model';
 import { type StorageError, storageErrorText } from '@/storage';
 import { DetailsPanel } from './details/details-panel';
 import { EditorContext } from './editor-context';
+import { FileControl } from './file-control';
 import { focusWhenShown, MAP_ELEMENT_ID } from './focus-when-shown';
 import { LeaveLink } from './leave-link';
 import { MapCanvas } from './map-canvas';
@@ -50,6 +51,7 @@ function OpenEditor({
             <MapTitle />
           </div>
           <SaveState />
+          <FileControl />
           <UndoButtons />
         </header>
         <SaveProblem onReload={onReload} />

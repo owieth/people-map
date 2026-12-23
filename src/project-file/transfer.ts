@@ -70,7 +70,7 @@ export async function createProjectFile(
 }
 
 export function projectFileName(title: string): string {
-  const allowed = title.replace(/[\p{C}\\/:*?"<>|]+/gu, ' ');
+  const allowed = title.replace(/[\p{C}\s\\/:*?"<>|]+/gu, ' ');
   const short = [...allowed.replace(/^[.\s]+/, '')]
     .slice(0, 60)
     .join('')
