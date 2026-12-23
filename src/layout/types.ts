@@ -80,6 +80,7 @@ export interface CardLayout {
   readonly relationship?: string;
   readonly rect: Rect;
   readonly isCenter: boolean;
+  /** Mark this inside the portrait circle; the text lines leave no room for it. */
   readonly isDeceased: boolean;
   readonly portrait: Portrait;
   /** Name, relationship and visible details, from top to bottom. */
@@ -130,7 +131,10 @@ export type LayoutWarning =
       readonly suggestions: readonly FitSuggestion[];
     }
   | {
-      /** The map fits, but only without these details the user wanted to see. */
+      /**
+       * These details the user wanted to see were left out to save space. Can
+       * appear together with `does-not-fit`.
+       */
       readonly code: 'details-dropped';
       readonly details: readonly DetailKey[];
       readonly suggestions: readonly FitSuggestion[];
@@ -146,7 +150,7 @@ export interface LayoutResult {
   readonly bounds: Rect;
   /** Never below `MIN_NAME_SIZE`. */
   readonly smallestNameSize: number;
-  /** Everyone on the map, exactly once. */
+  /** Everyone on the map, exactly once, in reading and keyboard focus order. */
   readonly cards: readonly CardLayout[];
   readonly connectors: readonly ConnectorLayout[];
   readonly clusters: readonly ClusterLayout[];
