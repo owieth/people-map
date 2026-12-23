@@ -4,59 +4,83 @@ import {
   type FocusEvent,
   type FormEvent,
   type KeyboardEvent,
-  useState,
+  type MouseEvent,
+  useRef,
 } from 'react';
 import { LIMITS } from '@/model';
 import { TextField } from '@/ui';
+import { useAfterPress } from './use-after-press';
 
-/**
- * Enter adds the name and leaves the input ready for the next one. Escape, or
- * Enter without a name, closes it.
- */
+/** Safari ends the composition just before it sends the key that ended it. */
+const COMPOSITION_KEY_CODE = 229;
+
+/** The input for one name. Leaving it is not a way to cancel; Escape is. */
 export function NameForm({
   label,
   placeholder,
-  onAdd,
-  onClose,
+  name,
+  error,
+  onNameChange,
+  onSubmit,
+  onCancel,
+  onLeave,
 }: {
   readonly label: string;
   readonly placeholder: string;
-  /** Returns a message when the name cannot be used. */
-  readonly onAdd: (name: string) => string | undefined;
-  readonly onClose: (returnFocus: boolean) => void;
+  readonly name: string;
+  readonly error: string | undefined;
+  readonly onNameChange: (name: string) => void;
+  readonly onSubmit: () => void;
+  readonly onCancel: () => void;
+  readonly onLeave: () => void;
 }) {
-  const [name, setName] = useState('');
-  const [error, setError] = useState<string>();
+  const isComposing = useRef(false);
+  const afterPress = useAfterPress();
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const trimmed = name.trim();
-    if (trimmed === '') {
-      onClose(true);
-      return;
-    }
-    const problem = onAdd(trimmed);
-    setError(problem);
-    if (problem === undefined) setName('');
+    onSubmit();
   }
 
   function handleKeyDown(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+    // While composing Chinese or Japanese, Enter and Escape belong to the
+    // suggestions.
+    if (
+      isComposing.current ||
+      event.nativeEvent.isComposing ||
+      event.keyCode === COMPOSITION_KEY_CODE
+    ) {
+      if (event.key === 'Enter') event.preventDefault();
+      return;
+    }
+    if (event.key !== 'Escape') return;
     event.stopPropagation();
-    onClose(true);
+    onCancel();
   }
 
   function handleBlur(event: FocusEvent) {
     // Also when the whole window loses the focus, which must not close it.
-    if (document.activeElement === event.target) return;
-    if (name.trim() === '') onClose(false);
+    if (document.activeElement !== event.target) afterPress(onLeave);
+  }
+
+  function keepFocus(event: MouseEvent) {
+    if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
   }
 
   return (
+    // Pressing the label or the edge must not count as leaving the input.
+    // react-doctor-disable-next-line react-doctor/no-noninteractive-element-interactions
     <form
       onSubmit={submit}
       onKeyDown={handleKeyDown}
+      onCompositionStart={() => {
+        isComposing.current = true;
+      }}
+      onCompositionEnd={() => {
+        isComposing.current = false;
+      }}
       onBlur={handleBlur}
+      onMouseDown={keepFocus}
       className="rounded-lg border border-accent bg-card p-2 shadow-md"
     >
       <TextField
@@ -70,10 +94,7 @@ export function NameForm({
         maxLength={LIMITS.shortText}
         value={name}
         error={error}
-        onValueChange={value => {
-          setName(value);
-          setError(undefined);
-        }}
+        onValueChange={onNameChange}
       />
     </form>
   );
