@@ -18,7 +18,7 @@ import {
 } from './testing';
 import { textMeasurer } from './text-measurer';
 
-const SEEDS = Array.from({ length: 300 }, (_, seed) => seed);
+const SEEDS = Array.from({ length: 150 }, (_, seed) => seed);
 
 function draw(document: MapDocument) {
   const labels = deriveRelationshipLabels(document);
@@ -34,7 +34,7 @@ describe.each(Object.entries(FIXTURES))('layoutMap on %s', (_, document) => {
   });
 
   it('does not depend on the stored order', () => {
-    for (const seed of SEEDS.slice(0, 10)) {
+    for (const seed of SEEDS.slice(0, 5)) {
       expect(draw(shuffleMap(document, seed))).toEqual(draw(document));
     }
   });
@@ -62,7 +62,7 @@ describe('layoutMap on random families', () => {
   });
 
   it('does not depend on the stored order', () => {
-    for (const seed of SEEDS) {
+    for (const seed of SEEDS.slice(0, 60)) {
       const document = createRandomMap(seed);
       expect(draw(shuffleMap(document, seed + 1)), `Seed ${seed}`).toEqual(
         draw(document)

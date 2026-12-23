@@ -8,6 +8,7 @@ import type { Scale } from './scale';
 import {
   createColumns,
   isStack,
+  measureRows,
   placeColumns,
   type PlacedColumn,
 } from './tree-columns';
@@ -33,6 +34,7 @@ interface TreeLayoutOptions {
   readonly cards: ReadonlyMap<PersonId, CardLayout>;
   readonly scale: Scale;
   readonly stackSize?: number;
+  readonly maxWidth?: number;
 }
 
 /** A vertical line end in a gap. The line of a stack cannot move sideways. */
@@ -217,25 +219,24 @@ function alignHeights(
   );
 }
 
-/** Draws the tree with its top left corner at the origin. */
+/** Draws the tree, or nothing when it is certainly wider than `maxWidth`. */
 export function layoutTree({
   tree,
   connections,
   cards: naturalCards,
   scale,
   stackSize = 1,
-}: TreeLayoutOptions): TreeLayout {
-  const rows = placeColumns(
-    createColumns({
-      tree,
-      connections,
-      scale,
-      stackSize,
-      widthOf: id => naturalCards.get(id)?.rect.width ?? 0,
-    }),
+  maxWidth = Infinity,
+}: TreeLayoutOptions): TreeLayout | undefined {
+  const columns = createColumns({
+    tree,
     connections,
-    scale
-  );
+    scale,
+    stackSize,
+    widthOf: id => naturalCards.get(id)?.rect.width ?? 0,
+  });
+  if (measureRows(columns, scale) > maxWidth) return undefined;
+  const rows = placeColumns(columns, connections, scale);
   const sizedCards = alignHeights(rows, naturalCards);
   const at = new Map(
     rows
@@ -343,7 +344,12 @@ export function layoutTree({
           continue;
         }
         const middleOf = (rect: Rect) => rect.y + rect.height / 2;
-        draw(id, { x: pin.x, y: trackY }, { x: pin.x, y: middleOf(last) });
+        const isJoined = xs.length > 1;
+        draw(
+          id,
+          { x: pin.x, y: isJoined ? trackY : middleOf(first) },
+          { x: pin.x, y: middleOf(last) }
+        );
         for (const rect of stack) {
           const middle = middleOf(rect);
           draw(id, { x: pin.x, y: middle }, { x: rect.x, y: middle });

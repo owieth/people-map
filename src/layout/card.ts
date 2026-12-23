@@ -33,6 +33,8 @@ export interface CardContent {
   readonly person: Person;
   readonly relationship?: string;
   readonly isCenter: boolean;
+  /** Groups the position on the map does not show. */
+  readonly otherGroups: readonly string[];
   readonly visibleDetails: ReadonlySet<DetailKey>;
 }
 
@@ -61,7 +63,7 @@ export function getInitials(name: string): string {
 
 /** The text of a detail, or nothing when the person does not have it. */
 export function getDetail(
-  { person }: Pick<CardContent, 'person'>,
+  { person, otherGroups }: Pick<CardContent, 'person' | 'otherGroups'>,
   key: DetailKey
 ): string | undefined {
   switch (key) {
@@ -72,9 +74,11 @@ export function getDetail(
     case 'birthday':
       return person.birthday && formatBirthday(person.birthday);
     case 'groups':
-      return undefined;
+      return otherGroups.length > 0
+        ? `Also in ${otherGroups.join(', ')}`
+        : undefined;
     default:
-      return person[key];
+      return person[key]?.trim() || undefined;
   }
 }
 
@@ -83,7 +87,7 @@ function getTexts(
 ): readonly (readonly [TextRole, string])[] {
   const detail = (key: DetailKey): readonly [TextRole, string][] => {
     const text = content.visibleDetails.has(key) && getDetail(content, key);
-    return text && text.trim() ? [[key, text]] : [];
+    return text ? [[key, text]] : [];
   };
   return [
     ['name', content.person.name],

@@ -12,6 +12,16 @@ import type {
 import { wrapText } from './wrap-text';
 
 const TITLE_LINE_HEIGHT = 1.3;
+/** Compared with the names on the cards. */
+const TITLE_SIZE = 1.1;
+const SMALLEST_TITLE_SIZE = 0.95;
+/** A long title may widen a cluster to this many cards. */
+const MAX_TITLE_WIDTH = 1.6;
+
+export interface Size {
+  readonly width: number;
+  readonly height: number;
+}
 
 /** A cluster before it has a shape or a place. */
 export interface ClusterContent {
@@ -28,7 +38,7 @@ export interface ClusterBlock {
   readonly cards: readonly CardLayout[];
 }
 
-interface ClusterOptions {
+interface GridOptions {
   readonly columns: number;
   readonly scale: Scale;
   readonly measurer: TextMeasurer;
@@ -43,49 +53,110 @@ function chunk<T>(
   );
 }
 
-/** Draws a cluster as a titled grid with its top left corner at the origin. */
-export function createClusterBlock(
-  content: ClusterContent,
-  { columns, scale, measurer }: ClusterOptions
-): ClusterBlock {
-  const { cardGap, cardWidth } = scale;
+interface Grid {
+  readonly width: number;
+  readonly height: number;
+  readonly padding: number;
+  readonly titleStyle: TextStyle;
+  readonly rows: readonly {
+    readonly cards: readonly CardLayout[];
+    readonly top: number;
+    readonly height: number;
+  }[];
+}
+
+function createGrid(
+  { cards, name }: ClusterContent,
+  { columns, scale, measurer }: GridOptions
+): Grid {
+  const { cardGap, cardWidth, nameSize } = scale;
   const padding = cardGap * 0.7;
+  const titleSize = nameSize * TITLE_SIZE;
   const titleStyle: TextStyle = {
     family: 'serif',
     weight: 600,
-    size: scale.nameSize * 1.1,
+    size: titleSize,
   };
-  const innerWidth = columns * cardWidth + (columns - 1) * cardGap;
-  const width = innerWidth + 2 * padding;
+  const smallestTitle = { ...titleStyle, size: nameSize * SMALLEST_TITLE_SIZE };
+  const titleWidth = measurer.width(name, smallestTitle) + 0.01;
+  let y = padding * 0.8 + titleSize * TITLE_LINE_HEIGHT + padding * 0.6;
+  const rows = chunk(cards, columns).map(row => {
+    const height = Math.max(...row.map(card => card.rect.height));
+    const top = y;
+    y += height + cardGap * 0.7;
+    return { cards: row, top, height };
+  });
+  return {
+    width:
+      Math.max(
+        columns * cardWidth + (columns - 1) * cardGap,
+        Math.min(titleWidth, cardWidth * MAX_TITLE_WIDTH)
+      ) +
+      2 * padding,
+    height: y - cardGap * 0.7 + padding,
+    padding,
+    titleStyle,
+    rows,
+  };
+}
+
+/** The space a cluster needs, without drawing it. */
+export function measureCluster(
+  content: ClusterContent,
+  options: GridOptions
+): Size {
+  const { width, height } = createGrid(content, options);
+  return { width, height };
+}
+
+/**
+ * Draws a cluster as a titled grid with its top left corner at the origin. It
+ * fills `size`, which must be at least what `measureCluster` asks for.
+ */
+export function createClusterBlock(
+  content: ClusterContent,
+  { size, ...options }: GridOptions & { readonly size: Size }
+): ClusterBlock {
+  const { measurer, scale } = options;
+  const { cardGap, cardWidth, nameSize } = scale;
+  const {
+    padding,
+    titleStyle: wantedStyle,
+    rows,
+  } = createGrid(content, options);
+  const { width, height } = size;
+  const maxWidth = width - 2 * padding;
+  const titleStyle = {
+    ...wantedStyle,
+    size: Math.max(
+      nameSize * SMALLEST_TITLE_SIZE,
+      wantedStyle.size *
+        Math.min(1, maxWidth / measurer.width(content.name, wantedStyle))
+    ),
+  };
   const [title = ''] = wrapText(content.name, {
     style: titleStyle,
-    maxWidth: innerWidth,
+    maxWidth: maxWidth + 0.01,
     maxLines: 1,
     measurer,
   });
-
-  let y = padding * 0.8 + titleStyle.size * TITLE_LINE_HEIGHT + padding * 0.6;
-  const cards = chunk(content.cards, columns).flatMap(row => {
-    const top = y;
-    const height = Math.max(...row.map(card => card.rect.height));
-    const rowWidth = row.length * cardWidth + (row.length - 1) * cardGap;
-    y += height + cardGap * 0.7;
-    return row.map((card, index) =>
-      moveCard(setCardHeight(card, height), {
-        x: (width - rowWidth) / 2 + index * (cardWidth + cardGap),
-        y: top,
-      })
-    );
-  });
-
   return {
-    cards,
+    cards: rows.flatMap(row => {
+      const rowWidth =
+        row.cards.length * cardWidth + (row.cards.length - 1) * cardGap;
+      return row.cards.map((card, index) =>
+        moveCard(setCardHeight(card, row.height), {
+          x: (width - rowWidth) / 2 + index * (cardWidth + cardGap),
+          y: row.top,
+        })
+      );
+    }),
     cluster: {
       id: content.id,
       kind: content.kind,
       ...(content.groupId === undefined ? {} : { groupId: content.groupId }),
       name: content.name,
-      rect: { x: 0, y: 0, width, height: y - cardGap * 0.7 + padding },
+      rect: { x: 0, y: 0, width, height },
       title: {
         role: 'cluster-title',
         text: title,
