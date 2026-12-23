@@ -1,9 +1,24 @@
 import type { PageSettings } from '@/model';
-import { moveCard } from './card';
+import { moveCard, showsFullName } from './card';
 import { moveClusterBlock } from './cluster';
 import { createFitter, type Fit } from './fit';
 import { moveSegment } from './geometry';
-import type { FitSuggestion, LayoutMap, LayoutWarning } from './types';
+import type {
+  CardLayout,
+  FitSuggestion,
+  LayoutMap,
+  LayoutWarning,
+} from './types';
+
+/** A page that is too small would need cut names, too. */
+function countCutNames({ excess, drawing }: Fit): number {
+  if (excess > 1) return Infinity;
+  const { tree, arrangement } = drawing;
+  return [
+    ...tree.cards,
+    ...arrangement.blocks.flatMap(({ cards }) => cards),
+  ].filter(card => !showsFullName(card)).length;
+}
 
 /** Suggests only what a trial shows to help, most useful first. */
 function listWarnings(
@@ -13,7 +28,9 @@ function listWarnings(
 ): readonly LayoutWarning[] {
   const { excess } = current;
   const { dropped } = current.step;
-  if (excess === 1 && dropped.length === 0) return [];
+  if (excess === 1 && dropped.length === 0 && countCutNames(current) === 0) {
+    return [];
+  }
 
   const pages: { suggestion: FitSuggestion; result: Fit }[] = [];
   if (settings.paper === 'a4') {
@@ -53,6 +70,12 @@ function listWarnings(
       suggestions: listPages(result => result.excess, 1),
     });
   }
+  if (excess === 1 && countCutNames(current) > 0) {
+    warnings.push({
+      code: 'names-cut',
+      suggestions: listPages(countCutNames, 0),
+    });
+  }
   if (dropped.length > 0) {
     const withoutTheRest = fit({ ...settings, visibleDetails: dropped });
     const isHidingUseful = withoutTheRest.step.dropped.length < dropped.length;
@@ -66,6 +89,12 @@ function listWarnings(
     });
   }
   return warnings;
+}
+
+function listNameSizes({ lines }: CardLayout): readonly number[] {
+  return lines
+    .filter(({ role }) => role === 'name')
+    .map(({ style }) => style.size);
 }
 
 /** Draws the map as large as the page allows. */
@@ -87,6 +116,10 @@ export const layoutMap: LayoutMap = input => {
   const blocks = arrangement.blocks.map(block =>
     moveClusterBlock(block, corner)
   );
+  const cards = [
+    ...tree.cards.map(card => moveCard(card, treeBy)),
+    ...blocks.flatMap(block => block.cards),
+  ];
   return {
     page,
     bounds: {
@@ -94,11 +127,8 @@ export const layoutMap: LayoutMap = input => {
       width: arrangement.width,
       height: arrangement.height,
     },
-    smallestNameSize: step.nameSize,
-    cards: [
-      ...tree.cards.map(card => moveCard(card, treeBy)),
-      ...blocks.flatMap(({ cards }) => cards),
-    ],
+    smallestNameSize: Math.min(step.nameSize, ...cards.flatMap(listNameSizes)),
+    cards,
     connectors: tree.connectors.map(connector => ({
       ...connector,
       segments: connector.segments.map(segment => moveSegment(segment, treeBy)),

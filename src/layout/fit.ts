@@ -22,6 +22,8 @@ const LARGEST_NAME_SIZE: Readonly<Record<Paper, number>> = { a4: 14, a3: 18 };
 /** Below this size, details go before names shrink further. */
 const COMFORTABLE_NAME_SIZE = 9;
 const NAME_SIZE_STEP = 0.5;
+/** When nothing else makes the map fit, names are cut after this many lines. */
+const SHORTENED_NAME_LINES = [3, 2];
 const MAX_STACK_SIZE = 8;
 /** Share of the name size worth giving up for siblings side by side. */
 const UNSTACKED_SIZE = 0.75;
@@ -44,6 +46,8 @@ const DROP_ORDER: readonly DetailKey[] = [
 interface Step {
   readonly nameSize: number;
   readonly dropped: readonly DetailKey[];
+  /** Unset while every name is in full. */
+  readonly maxNameLines?: number;
 }
 
 interface Drawing {
@@ -131,7 +135,11 @@ export function createFitter({
     )
   );
 
-  function createPlan(scale: Scale, details: ReadonlySet<DetailKey>) {
+  function createPlan(
+    scale: Scale,
+    details: ReadonlySet<DetailKey>,
+    maxNameLines?: number
+  ) {
     const createPersonCard = (person: Person) => {
       const isCenter = person.id === document.centerPersonId;
       return createCard(
@@ -142,7 +150,11 @@ export function createFitter({
           otherGroups: groupsOf(person.id),
           visibleDetails: details,
         },
-        { scale: isCenter ? enlargeCard(scale) : scale, measurer }
+        {
+          scale: isCenter ? enlargeCard(scale) : scale,
+          measurer,
+          maxNameLines,
+        }
       );
     };
     const cards = new Map(
@@ -191,14 +203,14 @@ export function createFitter({
   type Plan = ReturnType<typeof createPlan>;
   const plans = new Map<string, Plan>();
   function planFor(
-    nameSize: number,
+    { nameSize, maxNameLines }: Step,
     air: number,
     details: readonly DetailKey[]
   ): Plan {
-    const key = [nameSize, air, ...details.toSorted()].join();
+    const key = [nameSize, maxNameLines, air, ...details.toSorted()].join();
     const plan =
       plans.get(key) ??
-      createPlan(createScale(nameSize, air), new Set(details));
+      createPlan(createScale(nameSize, air), new Set(details), maxNameLines);
     plans.set(key, plan);
     return plan;
   }
@@ -212,16 +224,16 @@ export function createFitter({
     const droppable = DROP_ORDER.filter(key => visible.includes(key));
     const steps = listSteps(settings.paper, droppable);
     const draw = (
-      { nameSize, dropped }: Step,
+      step: Step,
       {
         available = printable,
         air = 1,
         maxStackSize = MAX_STACK_SIZE,
       }: { available?: Size; air?: number; maxStackSize?: number } = {}
     ) => {
-      const hidden = new Set(dropped);
+      const hidden = new Set(step.dropped);
       const details = visible.filter(key => !hidden.has(key));
-      return planFor(nameSize, air, details)(available, maxStackSize);
+      return planFor(step, air, details)(available, maxStackSize);
     };
 
     const attempts = (options?: Parameters<typeof draw>[1]) => (step: Step) => {
@@ -236,9 +248,12 @@ export function createFitter({
      */
     function restoreDetails(attempt: Attempt, available: Size): Attempt {
       let current = attempt;
-      while (current.step.dropped.length > 0) {
-        const { nameSize, dropped } = current.step;
-        const step = { nameSize, dropped: dropped.slice(0, -1) };
+      while (
+        current.step.dropped.length > 0 &&
+        current.step.maxNameLines === undefined
+      ) {
+        const { dropped } = current.step;
+        const step = { ...current.step, dropped: dropped.slice(0, -1) };
         const restored = attempts({ available })(step);
         if (!restored) break;
         current = restored;
@@ -276,11 +291,20 @@ export function createFitter({
       drawing,
     });
 
-    const largest = findFirst(steps, attempts());
+    const tightest = { nameSize: MIN_NAME_SIZE, dropped: droppable };
+    /** Cut names do not always need less room, so they are tried one by one. */
+    function cutNames(): Attempt | undefined {
+      for (const maxNameLines of SHORTENED_NAME_LINES) {
+        const attempt = attempts()({ ...tightest, maxNameLines });
+        if (attempt) return attempt;
+      }
+      return undefined;
+    }
+
+    const largest = findFirst(steps, attempts()) ?? cutNames();
     if (largest) {
       return describe(loosen(unstack(restoreDetails(largest, printable))), 1);
     }
-    const tightest = { nameSize: MIN_NAME_SIZE, dropped: droppable };
     for (let excess = EXCESS_STEP; ; excess *= EXCESS_STEP) {
       const available = {
         width: printable.width * excess,

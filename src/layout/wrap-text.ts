@@ -39,6 +39,17 @@ function splitLongWord(word: string, fit: Fit): readonly [string, string] {
   ];
 }
 
+/** The room a text needs so that no word has to be broken. */
+export function measureLongestWord(
+  text: string,
+  { style, measurer }: Pick<Fit, 'style' | 'measurer'>
+): number {
+  return Math.max(
+    0,
+    ...splitWords(text).map(word => measurer.width(word.trimEnd(), style))
+  );
+}
+
 function shorten(text: string, fit: Fit): string {
   const graphemes = [...splitGraphemes(text)];
   while (
