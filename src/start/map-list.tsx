@@ -92,7 +92,8 @@ export function MapList({
       </h2>
       {maps.length === 0 ? (
         <p className="mt-2 text-pretty text-ink-muted">
-          No maps yet. Type a name above to make the first one.
+          No maps yet. Type a name above to make the first one, or look at the
+          sample.
         </p>
       ) : (
         <ul className="mt-2 divide-y divide-line border-y border-line">

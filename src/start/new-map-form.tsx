@@ -5,6 +5,7 @@ import { type MapDocument, type MapId, ModelError } from '@/model';
 import { mapStorage, requestPersistentStorage } from '@/storage';
 import { Button, TextField } from '@/ui';
 import { MAX_NAME_LENGTH, newMapFor } from './create-map';
+import { OpenSampleButton } from './open-sample-button';
 import { storageProblem } from './storage-problem';
 
 function tryNewMap(name: string): MapDocument | undefined {
@@ -63,6 +64,7 @@ export function NewMapForm({
       <Button type="submit" variant="primary">
         Create map
       </Button>
+      <OpenSampleButton onCreated={onCreated} />
     </form>
   );
 }
