@@ -26,7 +26,7 @@ A website that runs locally and draws a printable one-page map of the people aro
 | `Person`      | `id`, `name`, `order`; optional `nickname`, `photoId`, `birthday` (`month`, `day`, optional `year`), `job`, `workplace`, `location`, `note`, `customLabel`, `deceased`, `gender` |
 | `ParentLink`  | `parentId`, `childId`, type: biological, adoptive, step, unknown                                                                                                                 |
 | `PartnerLink` | two people, type: partner, married, separated, divorced, widowed                                                                                                                 |
-| `SiblingLink` | two people, for siblings whose shared parents are not on the map. Ignored once the two share a parent                                                                            |
+| `SiblingLink` | two people, for siblings whose shared parents are not on the map. If the two also share a parent, the parent links decide the label                                              |
 | `Group`       | `name`, type (friends, work, club, other), `order`                                                                                                                               |
 | `Membership`  | `personId`, `groupId`, `primary`                                                                                                                                                 |
 
@@ -34,7 +34,7 @@ A website that runs locally and draws a printable one-page map of the people aro
 - **Sibling links:** "+ Mother" and "+ Father" link the new parent to the person and to everyone joined to them by sibling links, as one undo step.
 - **Rules:** no self links, ancestor cycles or duplicate links; exactly one primary group for a person who has groups; the centre person cannot be removed; birthdays are real dates (29 February without a year is valid).
 - **Operations** are pure: document and ids in, new document out, `ModelError` when a rule is broken. Callers create the ids. Removing a person removes their links and memberships.
-- **Revision** belongs to storage, which raises it on each save and rejects a stale one. Operations and undo never change it.
+- **Revision** belongs to storage, which raises it on each save and rejects a stale one. Operations never change it, undo keeps the last saved one, and an import starts at 0.
 - **Untrusted input** goes through one function: migrate by `schemaVersion`, validate the shape, then check the rules.
 
 ## Layout (`src/layout`)
@@ -45,7 +45,7 @@ A pure function of document, labels, page, visible details and text measurer. No
 2. **Tree rows:** grandparents (father's side left, mother's side right), parents, then siblings, centre person (largest card) and partner, then children. The partner's parents and siblings form a small tree on the partner's side.
 3. **Connect** relatives with horizontal and vertical segments in the gaps between cards.
 4. **Cluster** groups around the tree as labelled blocks, without lines.
-5. **Fit:** shrink names to 9 pt, then drop details one at a time (birthday, other groups, location, workplace, job, nickname), then shrink to 7 pt. If it still does not fit, return a layout larger than the page, without overlaps, plus a warning that suggests landscape, A3 or hiding details.
+5. **Fit:** shrink names to 9 pt, then drop details one at a time (birthday, other groups, location, workplace, job, nickname), then shrink to 7 pt. If it still does not fit, return a layout larger than the page, without overlaps. Dropped details and a map that does not fit each come with a warning that suggests what can still help: landscape, A3 or hiding details.
 
 **Text measurement** uses an advance-width table generated from the self-hosted font files, so Node and every browser agree. The result holds final positions and wrapped text lines; the renderer only draws them. It takes photos as a map from `photoId` to image URL, so it never touches storage; PNG export passes data URLs.
 
