@@ -13,6 +13,8 @@ const isCI = Boolean(process.env.CI);
 /** Runs against the static export, so run `pnpm build` first. */
 export default defineConfig({
   testDir: './e2e',
+  // Runs with `playwright.dev.config.ts`.
+  testIgnore: 'dev-server/**',
   fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
