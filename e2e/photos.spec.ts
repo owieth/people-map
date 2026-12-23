@@ -261,7 +261,49 @@ test('closing the dialog returns the focus', async ({ page }) => {
   await page.getByLabel('Name').fill('Alex Example');
   await page.keyboard.press('Enter');
   await expect(dialog(page)).toBeHidden();
-  await expect(map(page)).toBeFocused();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Alex Example' })
+  ).toBeFocused();
+});
+
+test('a photo is picked, replaced and removed in the panel', async ({
+  page,
+}) => {
+  const panel = page.getByRole('complementary', { name: 'Details' });
+  const shown = panel.getByRole('img', { name: 'Robin' });
+  const pick = async (label: string) => {
+    const choosing = page.waitForEvent('filechooser');
+    await panel.getByRole('button', { name: label }).press('Enter');
+    await (await choosing).setFiles(PHOTO);
+    await page.getByRole('button', { name: 'Use photo' }).click();
+    await expect(dialog(page)).toBeHidden();
+  };
+  await card(page, 'Robin').click();
+  await pick('Add photo');
+  await expect(shown).toHaveJSProperty('naturalWidth', 400);
+  const first = await shown.getAttribute('src');
+  await expect(
+    panel.getByRole('button', { name: 'Change photo' })
+  ).toBeFocused();
+
+  await pick('Change photo');
+  await expect(shown).not.toHaveAttribute('src', first ?? '');
+  await undo(page).click();
+  await expect(shown).toHaveAttribute('src', first ?? '');
+
+  await panel.getByRole('button', { name: 'Remove photo' }).click();
+  await expect(shown).toHaveCount(0);
+  await expect(photoOn(page, 'Robin')).toHaveCount(0);
+  await undo(page).click();
+  await expect(shown).toHaveJSProperty('naturalWidth', 400);
+  await expect(photoOn(page, 'Robin')).toHaveCount(1);
+});
+
+test('a pasted photo goes to the selected person', async ({ page }) => {
+  await card(page, 'Robin').click();
+  await paste(page, [await photo()]);
+  await page.getByRole('button', { name: 'Use photo' }).click();
+  await expect(photoOn(page, 'Robin')).toHaveCount(1);
 });
 
 test('a photo that cannot be stored stays in the dialog', async ({ page }) => {
