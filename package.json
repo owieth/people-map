@@ -6,7 +6,8 @@
     "dev": "node scripts/check-port.mjs 3777 && next dev --hostname localhost --port 3777",
     "build": "next build",
     "start": "node scripts/check-port.mjs 3777 && node scripts/serve-export.mjs 3777",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
