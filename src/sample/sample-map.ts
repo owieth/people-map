@@ -40,7 +40,7 @@ export function createSampleMap(id: MapId): MapDocument {
       },
       {
         id: 'harold',
-        name: 'Harold Lane',
+        name: 'Harold Lanyon',
         photoId: 'sample-harold',
         gender: 'male',
         birthday: { month: 7, day: 9 },
@@ -49,7 +49,7 @@ export function createSampleMap(id: MapId): MapDocument {
       },
       {
         id: 'margaret',
-        name: 'Margaret Lane',
+        name: 'Margaret Lanyon',
         nickname: 'Peggy',
         photoId: 'sample-margaret',
         gender: 'female',
@@ -69,7 +69,7 @@ export function createSampleMap(id: MapId): MapDocument {
       },
       {
         id: 'susan',
-        name: 'Susan Lane',
+        name: 'Susan Lanyon',
         photoId: 'sample-susan',
         gender: 'female',
         birthday: { year: 1961, month: 1, day: 27 },
@@ -108,7 +108,7 @@ export function createSampleMap(id: MapId): MapDocument {
       },
       {
         id: 'robert',
-        name: 'Robert Lane',
+        name: 'Robert Lanyon',
         photoId: 'sample-robert',
         gender: 'male',
         job: 'Boat builder',
@@ -116,7 +116,7 @@ export function createSampleMap(id: MapId): MapDocument {
       },
       {
         id: 'daniel',
-        name: 'Daniel Reed',
+        name: 'Daniel Redfern',
         photoId: 'sample-daniel',
         gender: 'male',
         birthday: { year: 1986, month: 10, day: 7 },
@@ -126,7 +126,7 @@ export function createSampleMap(id: MapId): MapDocument {
       },
       {
         id: 'george',
-        name: 'George Reed',
+        name: 'George Redfern',
         photoId: 'sample-george',
         gender: 'male',
         job: 'Retired bus driver',
@@ -134,7 +134,7 @@ export function createSampleMap(id: MapId): MapDocument {
       },
       {
         id: 'helen',
-        name: 'Helen Reed',
+        name: 'Helen Redfern',
         photoId: 'sample-helen',
         gender: 'female',
         birthday: { month: 4, day: 16 },
@@ -144,7 +144,7 @@ export function createSampleMap(id: MapId): MapDocument {
       },
       {
         id: 'lucy',
-        name: 'Lucy Reed',
+        name: 'Lucy Redfern',
         photoId: 'sample-lucy',
         gender: 'female',
         job: 'Pastry chef',
@@ -153,7 +153,7 @@ export function createSampleMap(id: MapId): MapDocument {
       },
       {
         id: 'mia',
-        name: 'Mia Reed',
+        name: 'Mia Redfern',
         photoId: 'sample-mia',
         gender: 'female',
         birthday: { year: 2017, month: 2, day: 19 },
@@ -161,7 +161,7 @@ export function createSampleMap(id: MapId): MapDocument {
       },
       {
         id: 'theo',
-        name: 'Theodore Reed',
+        name: 'Theodore Redfern',
         nickname: 'Theo',
         photoId: 'sample-theo',
         gender: 'male',
@@ -290,6 +290,5 @@ export function createSampleMap(id: MapId): MapDocument {
         members: ['laura', 'mark', 'kate'],
       },
     ],
-    primaryGroups: { james: 'university' },
   });
 }
