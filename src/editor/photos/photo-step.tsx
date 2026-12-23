@@ -151,7 +151,7 @@ export function PhotoStep({
       {!cropped && readProblem === undefined && (
         <div
           role="status"
-          className="flex aspect-square w-64 max-w-full items-center justify-center self-center rounded-md bg-line/40 text-sm text-ink-muted short:col-start-1! short:row-[1/span_4] short:mr-6 short:w-[min(16rem,calc(100dvh-8rem))]"
+          className="flex aspect-square w-64 max-w-full items-center justify-center self-center rounded-md bg-line/40 text-sm text-ink-muted short:col-start-1! short:row-[1/span_4] short:mr-6 short:w-[min(16rem,calc(100dvh-8rem),30vw)]"
         >
           Opening the photo…
         </div>
@@ -184,7 +184,7 @@ export function PhotoStep({
       )}
       <ErrorText>{saveProblem}</ErrorText>
       {readProblem === undefined ? (
-        <div className="flex flex-wrap justify-end gap-3">
+        <div className="flex flex-wrap justify-end gap-3 short:gap-1">
           <Button variant="quiet" disabled={isPending} onClick={onCancel}>
             Cancel
           </Button>
