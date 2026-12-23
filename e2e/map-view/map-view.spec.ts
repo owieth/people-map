@@ -301,7 +301,10 @@ for (const name of ['sample', 'longNames', 'otherScripts', 'sixtyPeople']) {
  */
 const STILL_SCALE = 4;
 
-/** Where every text sits, and a screenshot with and without one line of text. */
+/**
+ * Where every text sits, screenshots with and without the text, and each of them
+ * with a mistake.
+ */
 async function drawStill(browserType: BrowserType, url: string) {
   const browser = await browserType.launch();
   try {
@@ -328,10 +331,21 @@ async function drawStill(browserType: BrowserType, url: string) {
     );
     const image = await map(page).screenshot();
     await map(page).evaluate(svg => {
-      const lines = svg.querySelectorAll('[data-person-id] text');
-      lines[lines.length - 1].remove();
+      [...svg.querySelectorAll('[data-person-id] text')].at(-1)?.remove();
     });
-    return { texts, image, incomplete: await map(page).screenshot() };
+    const withoutLine = await map(page).screenshot();
+    await map(page).evaluate(svg => {
+      for (const text of svg.querySelectorAll('text')) text.remove();
+    });
+    const shapes = await map(page).screenshot();
+    await map(page).evaluate(svg => svg.querySelector('path')?.remove());
+    return {
+      texts,
+      image,
+      withoutLine,
+      shapes,
+      withoutConnector: await map(page).screenshot(),
+    };
   } finally {
     await browser.close();
   }
@@ -341,9 +355,14 @@ async function drawStill(browserType: BrowserType, url: string) {
  * The number of clearly different pixels in the worst small square. Counting per
  * square finds a missing line of text, which hardly matters in the whole picture.
  */
-async function compareImages(page: Page, images: Buffer[]) {
+async function compareImages(
+  page: Page,
+  images: Buffer[],
+  /** Out of 255. A smaller difference in colour does not count. */
+  tolerance: number
+) {
   return page.evaluate(
-    async ({ sources, halvings }) => {
+    async ({ sources, halvings, tolerance }) => {
       const pictures = await Promise.all(
         sources.map(async source => {
           const image = new Image();
@@ -388,7 +407,7 @@ async function compareImages(page: Page, images: Buffer[]) {
             Math.abs(first.data[index + channel] - second.data[index + channel])
           )
         );
-        if (distance <= 48) continue;
+        if (distance <= tolerance) continue;
         const x = (index / 4) % first.width;
         const y = Math.floor(index / 4 / first.width);
         // Overlapping squares, so a difference on a border counts in full.
@@ -408,6 +427,7 @@ async function compareImages(page: Page, images: Buffer[]) {
       ),
       // Half the size of the page on screen.
       halvings: Math.log2(STILL_SCALE) + 1,
+      tolerance,
     }
   );
 }
@@ -435,10 +455,17 @@ for (const theme of ['screen', 'print']) {
           `${key} of "${text.text}"`
         ).toBeLessThan(0.501);
     });
-    expect(await compareImages(page, [one.image, other.image])).toBeLessThan(9);
-    // Proves that the comparison would notice.
+    const compare = (first: Buffer, second: Buffer, tolerance: number) =>
+      compareImages(page, [first, second], tolerance);
+    // Each browser smooths text a little differently, so it gets more room.
+    expect(await compare(one.image, other.image, 48)).toBeLessThan(10);
+    expect(await compare(one.shapes, other.shapes, 16)).toBeLessThan(4);
+    // Proves that a missing line of text or a missing connector is noticed.
     expect(
-      await compareImages(page, [one.image, other.incomplete])
-    ).toBeGreaterThan(9);
+      await compare(one.image, other.withoutLine, 48)
+    ).toBeGreaterThanOrEqual(10);
+    expect(
+      await compare(one.shapes, other.withoutConnector, 16)
+    ).toBeGreaterThanOrEqual(4);
   });
 }
