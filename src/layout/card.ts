@@ -1,5 +1,6 @@
 import type { Birthday, DetailKey, Person } from '@/model';
 import { moveRect } from './geometry';
+import { MIN_NAME_SIZE } from './page-size';
 import type { Scale } from './scale';
 import type {
   CardLayout,
@@ -9,9 +10,16 @@ import type {
   TextRole,
   TextStyle,
 } from './types';
-import { splitGraphemes, wrapText } from './wrap-text';
+import { measureLongestWord, splitGraphemes, wrapText } from './wrap-text';
 
-const MAX_LINES = 2;
+const MAX_DETAIL_LINES = 2;
+/** A name of more lines first gets a smaller size or a wider card. */
+const COMFORTABLE_NAME_LINES = 3;
+/** How much smaller than the other names a long one may be. */
+const SMALLEST_NAME = 0.85;
+const ROUNDING = 0.001;
+/** Less than the centre card, which stays the largest on the map. */
+const MAX_CARD_WIDTH = 1.25;
 const LINE_HEIGHT = 1.2;
 
 const MONTHS = [
@@ -41,6 +49,8 @@ export interface CardContent {
 interface CardOptions {
   readonly scale: Scale;
   readonly measurer: TextMeasurer;
+  /** Cuts names after this many lines. Without it, every name is in full. */
+  readonly maxNameLines?: number;
 }
 
 function formatBirthday({ day, month, year }: Birthday): string {
@@ -103,20 +113,77 @@ function getTexts(
   ];
 }
 
-/** A card at the origin, as high as its text needs. */
+interface NameLayout {
+  readonly cardWidth: number;
+  readonly style: TextStyle;
+  readonly lines: readonly string[];
+}
+
+/**
+ * Prefers more lines, then a slightly smaller name, then a wider card. Breaks
+ * inside a word only when the widest card is still too narrow for it.
+ */
+function layoutName(
+  name: string,
+  { scale, measurer, maxNameLines }: CardOptions
+): NameLayout {
+  const { cardWidth, nameSize } = scale;
+  const attempt = (width: number, size: number, maxLines: number) => {
+    const style: TextStyle = { family: 'serif', weight: 600, size };
+    const maxWidth = width - textMargin(scale);
+    const lines = wrapText(name, { style, maxWidth, maxLines, measurer });
+    const longestWord = measureLongestWord(name, { style, measurer });
+    return {
+      cardWidth: width,
+      style,
+      lines,
+      longestWord,
+      isComfortable:
+        lines.length <= COMFORTABLE_NAME_LINES && longestWord <= maxWidth,
+    };
+  };
+  if (maxNameLines !== undefined) {
+    return attempt(cardWidth, nameSize, maxNameLines);
+  }
+  const smallest = Math.min(
+    nameSize,
+    Math.max(MIN_NAME_SIZE, nameSize * SMALLEST_NAME)
+  );
+  const sizes = [nameSize, (nameSize + smallest) / 2, smallest];
+  for (const size of sizes) {
+    const option = attempt(cardWidth, size, Infinity);
+    if (option.isComfortable) return option;
+  }
+  const widest = cardWidth * MAX_CARD_WIDTH;
+  const { longestWord } = attempt(widest, smallest, Infinity);
+  const wideEnough = Math.max(
+    cardWidth,
+    Math.min(widest, longestWord + textMargin(scale) + ROUNDING)
+  );
+  const option = attempt(wideEnough, smallest, Infinity);
+  return option.isComfortable ? option : attempt(widest, smallest, Infinity);
+}
+
+/** The space beside the text of a card, on both sides together. */
+function textMargin({ cardPadding }: Scale): number {
+  return 1.5 * cardPadding;
+}
+
+/** A card at the origin, as large as its text needs. */
 export function createCard(
   content: CardContent,
-  { scale, measurer }: CardOptions
+  options: CardOptions
 ): CardLayout {
+  const { scale, measurer } = options;
   const { person, relationship, isCenter } = content;
-  const { cardWidth, cardPadding, portraitRadius } = scale;
+  const { cardPadding, portraitRadius } = scale;
+  const {
+    cardWidth,
+    style: nameStyle,
+    lines: nameLines,
+  } = layoutName(person.name, options);
   const cx = cardWidth / 2;
   const cy = cardPadding + portraitRadius;
-  const nameStyle: TextStyle = {
-    family: 'serif',
-    weight: 600,
-    size: scale.nameSize,
-  };
   const textStyle: TextStyle = {
     family: 'sans',
     weight: 400,
@@ -131,12 +198,15 @@ export function createCard(
   let y = cy + portraitRadius + cardPadding * 0.7;
   const lines = getTexts(content).flatMap(([role, text]): TextLine[] => {
     const style = role === 'name' ? nameStyle : textStyle;
-    const wrapped = wrapText(text, {
-      style,
-      maxWidth: cardWidth - 1.5 * cardPadding,
-      maxLines: MAX_LINES,
-      measurer,
-    });
+    const wrapped =
+      role === 'name'
+        ? nameLines
+        : wrapText(text, {
+            style,
+            maxWidth: cardWidth - textMargin(scale),
+            maxLines: MAX_DETAIL_LINES,
+            measurer,
+          });
     return wrapped.map(part => {
       const lineHeight = style.size * LINE_HEIGHT;
       const height = measurer.ascent(style) + measurer.descent(style);
@@ -169,6 +239,14 @@ export function createCard(
     },
     lines,
   };
+}
+
+export function showsFullName({ name, lines }: CardLayout): boolean {
+  const shown = lines
+    .filter(({ role }) => role === 'name')
+    .map(({ text }) => text)
+    .join('');
+  return shown.replace(/\s/g, '') === name.replace(/\s/g, '');
 }
 
 function moveLine(line: TextLine, by: Point): TextLine {
