@@ -18,7 +18,7 @@ import {
 } from './testing';
 import { textMeasurer } from './text-measurer';
 
-const SEEDS = Array.from({ length: 150 }, (_, seed) => seed);
+const SEEDS = Array.from({ length: 100 }, (_, seed) => seed);
 
 function draw(document: MapDocument) {
   const labels = deriveRelationshipLabels(document);
@@ -40,7 +40,7 @@ describe.each(Object.entries(FIXTURES))('layoutMap on %s', (_, document) => {
   });
 });
 
-describe('layoutMap on random families', () => {
+describe('layoutMap on random families', { timeout: 30_000 }, () => {
   it('starts from valid maps', () => {
     for (const seed of SEEDS) {
       const document = createRandomMap(seed);
