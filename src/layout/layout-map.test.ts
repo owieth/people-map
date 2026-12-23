@@ -6,6 +6,7 @@ import {
   parseMapDocument,
 } from '@/model';
 import { buildMap } from '@/model/testing';
+import { deriveRelationshipLabels } from '@/relationships';
 import { FIXTURES } from '@/sample/fixtures';
 import { layoutMap } from './layout-map';
 import {
@@ -20,11 +21,7 @@ import { textMeasurer } from './text-measurer';
 const SEEDS = Array.from({ length: 300 }, (_, seed) => seed);
 
 function draw(document: MapDocument) {
-  const labels = new Map(
-    document.people
-      .filter(({ id }) => id !== document.centerPersonId)
-      .map(({ id }) => [id, 'Maternal grandmother'] as const)
-  );
+  const labels = deriveRelationshipLabels(document);
   return layoutMap({ document, labels, measurer: textMeasurer });
 }
 
