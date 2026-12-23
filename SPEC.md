@@ -71,6 +71,12 @@ One store per open map (`editor-store.ts`). Read it with `useEditorState(state =
 - **Leaving** saves and closes the map. If saving fails, the store stays in memory until the map is opened again (`editor-sessions.ts`).
 - **Slots**, one folder per issue: `add-people` (#12) on top of the map, `details` (#13) next to it, `photos` (#14) for the crop dialog. `map-canvas.tsx` holds the map.
 
+## Output (`src/output`)
+
+- **Print** goes through the browser: it prints vectors and saves PDFs. `usePrintSheet` hides everything else on paper and draws `MapSvg` at the moment of printing, so the button and the browser's own menu give the same page. CSS sets the exact page size; browsers that ignore it need the paper chosen by hand, so the dialog names it. The map is as wide as the page instead of a number of millimetres, which Safari enlarges.
+- **Page settings** in the dialog are ordinary, undoable edits of the map.
+- **A map that is too large** is made smaller until it fits on the one page, and the dialog says so.
+
 ## File structure
 
 Each folder has one owner at a time and exports through its `index.ts`. Unit tests sit next to the code; browser tests are in `e2e/`.
@@ -84,7 +90,7 @@ Each folder has one owner at a time and exports through its `index.ts`. Unit tes
 | `src/sample`        | sample map, avatars, test fixtures       | model                                | #7           |
 | `src/project-file`  | project file export and import           | model, storage                       | #17          |
 | `src/map-view`      | SVG renderer, zoom and pan               | model, layout                        | #10          |
-| `src/output`        | print and PNG                            | map-view, layout                     | #15, #16     |
+| `src/output`        | print and PNG                            | model, map-view, layout              | #15, #16     |
 | `src/photos`        | drop, crop, re-encode                    | model, storage                       | #14          |
 | `src/editor`        | store, undo, "+" buttons, details panel  | all of the above, except sample      | #11 to #13   |
 | `src/start`         | start screen, map list                   | model, storage, sample, project-file | #5           |
