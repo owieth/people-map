@@ -1,4 +1,14 @@
-import type { LayoutInput, LayoutResult, Point, Rect, Segment } from './types';
+import { createFamilyIndex } from '@/model';
+import { connectFamily } from './connections';
+import { createFamilyTree } from './family-tree';
+import type {
+  ConnectorLayout,
+  LayoutInput,
+  LayoutResult,
+  Point,
+  Rect,
+  Segment,
+} from './types';
 import { bottom, right, segmentRect, unionRects } from './geometry';
 import type {
   Gender,
@@ -204,6 +214,87 @@ export function findProblems(
     !fitsPage(layout) || contains(printable, bounds),
     'Something lies in the page margins.'
   );
+  return problems;
+}
+
+function touches(a: Rect, b: Rect): boolean {
+  return (
+    a.x <= right(b) + TOLERANCE &&
+    b.x <= right(a) + TOLERANCE &&
+    a.y <= bottom(b) + TOLERANCE &&
+    b.y <= bottom(a) + TOLERANCE
+  );
+}
+
+/**
+ * Whether the finished lines are the ones the family links ask for, and each
+ * joins exactly the right people.
+ */
+export function findWrongLines(
+  document: MapDocument,
+  layout: LayoutResult
+): readonly string[] {
+  const family = createFamilyIndex(document);
+  const expected = connectFamily(
+    document,
+    family,
+    createFamilyTree(document, family)
+  );
+  const problems: string[] = [];
+  const describe = ({
+    id,
+    kind,
+    linkIds,
+    stroke,
+  }: Pick<ConnectorLayout, 'id' | 'kind' | 'linkIds' | 'stroke'>) =>
+    JSON.stringify([id, kind, linkIds, stroke]);
+  if (
+    expected.map(describe).join() !== layout.connectors.map(describe).join()
+  ) {
+    problems.push('The connectors do not match the family links.');
+  }
+
+  const rectOf = new Map(
+    layout.cards.map(card => [card.personId, card.rect] as const)
+  );
+  const connectors = new Map(
+    layout.connectors.map(connector => [connector.id, connector] as const)
+  );
+  for (const { id, sources, targets } of expected) {
+    const parts = (connectors.get(id)?.segments ?? []).map(segmentRect);
+    const [start] = parts;
+    const joined = new Set(start ? [start] : []);
+    for (const part of joined) {
+      for (const other of parts) if (touches(part, other)) joined.add(other);
+    }
+    if (joined.size !== parts.length) problems.push(`${id} is broken.`);
+
+    const people = [
+      ...sources.flatMap(source => (source.length === 1 ? source : [])),
+      ...targets,
+    ];
+    for (const [person, rect] of rectOf) {
+      const isJoined = parts.some(part => touches(part, rect));
+      if (isJoined !== people.includes(person)) {
+        problems.push(
+          `${id} ${isJoined ? 'touches' : 'does not reach'} ${person}.`
+        );
+      }
+    }
+    for (const [left, rightId] of sources) {
+      const [a, b] = [rectOf.get(left), rectOf.get(rightId ?? '')];
+      if (!a || !b) continue;
+      const between = {
+        x: right(a),
+        y: a.y + a.height / 2,
+        width: b.x - right(a),
+        height: 0,
+      };
+      if (!parts.some(part => touches(part, between))) {
+        problems.push(`${id} does not start between ${left} and ${rightId}.`);
+      }
+    }
+  }
   return problems;
 }
 

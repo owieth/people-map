@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { type MapDocument, parseMapDocument } from '@/model';
+import {
+  addParentLink,
+  addPerson,
+  type MapDocument,
+  parseMapDocument,
+} from '@/model';
+import { buildMap } from '@/model/testing';
 import { FIXTURES } from '@/sample/fixtures';
 import { layoutMap } from './layout-map';
 import {
   createRandomMap,
   findLooseEnds,
   findProblems,
+  findWrongLines,
   shuffleMap,
 } from './testing';
 import { textMeasurer } from './text-measurer';
@@ -26,6 +33,7 @@ describe.each(Object.entries(FIXTURES))('layoutMap on %s', (_, document) => {
     const layout = draw(document);
     expect(findProblems({ document }, layout)).toEqual([]);
     expect(findLooseEnds(layout)).toEqual([]);
+    expect(findWrongLines(document, layout)).toEqual([]);
   });
 
   it('does not depend on the stored order', () => {
@@ -50,6 +58,7 @@ describe('layoutMap on random families', () => {
       return [
         ...findProblems({ document }, layout),
         ...findLooseEnds(layout),
+        ...findWrongLines(document, layout),
       ].map(problem => `Seed ${seed}: ${problem}`);
     });
     expect(problems).toEqual([]);
@@ -62,5 +71,44 @@ describe('layoutMap on random families', () => {
         draw(document)
       );
     }
+  });
+});
+
+describe('layoutMap on a wide family', () => {
+  it('stacks siblings next to the centre person', () => {
+    const siblingIds = Array.from({ length: 9 }, (_, index) => `s${index}`);
+    const document = buildMap(
+      map => addPerson(map, { id: 'mother', name: 'Ruth Hale' }),
+      ...['center', ...siblingIds].flatMap(childId => [
+        (map: MapDocument) =>
+          childId === 'center'
+            ? map
+            : addPerson(map, { id: childId, name: 'Nell Hale' }),
+        (map: MapDocument) =>
+          addParentLink(map, {
+            id: `mother-${childId}`,
+            parentId: 'mother',
+            childId,
+            type: 'biological',
+          }),
+      ])
+    );
+    const layout = draw({
+      ...document,
+      page: { ...document.page, paper: 'a4', orientation: 'portrait' },
+    });
+    expect(findProblems({ document }, layout)).toEqual([]);
+    expect(findWrongLines(document, layout)).toEqual([]);
+
+    const columns = Map.groupBy(
+      layout.cards.filter(card => card.personId !== 'mother'),
+      card => card.rect.x + card.rect.width / 2
+    );
+    const sizes = [...columns.values()].map(cards => cards.length);
+    expect(Math.max(...sizes)).toBeGreaterThan(1);
+    const center = layout.cards.find(card => card.isCenter);
+    expect(
+      [...columns.values()].find(cards => cards.some(card => card === center))
+    ).toHaveLength(1);
   });
 });
