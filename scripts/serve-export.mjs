@@ -47,7 +47,7 @@ async function findFile(url) {
 }
 
 if (!(await isFile(join(ROOT, "index.html")))) {
-  console.error("There is no build to serve. Run `npm run build` first.");
+  console.error("There is no build to serve. Run `pnpm build` first.");
   process.exit(1);
 }
 

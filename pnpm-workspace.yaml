@@ -1,0 +1,34 @@
+# pnpm settings only; this repository is a single package.
+
+saveExact: true
+
+# Do not install a release during its first seven days, so a compromised one is
+# likely to be found before it reaches the lockfile. The cooldown in
+# .github/dependabot.yml matches this.
+minimumReleaseAge: 10080
+# Chosen with the project template. Remove these after 2026-12-24, when 16.5.3
+# is seven days old.
+minimumReleaseAgeExclude:
+  - next@16.5.3
+  - eslint-config-next@16.5.3
+  - '@next/*'
+
+# Transitive dependencies must come from the registry, not from git or URLs.
+blockExoticSubdeps: true
+
+# Reject a version published with weaker proof of origin than an earlier one.
+trustPolicy: no-downgrade
+# Old major line, patched after newer majors gained provenance. Used by the
+# Babel and ESLint plugins behind eslint-config-next.
+trustPolicyExclude:
+  - semver@6.3.1
+
+overrides:
+  # 3.10.1 was published without the provenance of earlier releases, so
+  # trustPolicy rejects it. Drop this once eslint-config-next needs version 4.
+  eslint-import-resolver-typescript@3: 3.10.0
+
+# Both ship ready-made binaries; their install scripts are only a fallback.
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver

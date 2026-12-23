@@ -1,11 +1,29 @@
+# dependencies
 /node_modules
+
+# testing
+/coverage
+
+# next.js
 /.next/
 /out/
-/coverage
-/playwright-report
-/test-results
+
+# misc
 .DS_Store
+*.pem
+
+# debug
 npm-debug.log*
+.pnpm-debug.log*
+
+# env files (not used by this app)
 .env*
+
+# typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# playwright
+/test-results/
+/playwright-report/
+/blob-report/
