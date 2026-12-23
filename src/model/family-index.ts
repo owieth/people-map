@@ -36,6 +36,8 @@ export interface FamilyIndex {
   /**
    * People with a step link, and current or widowed partners of a parent. Not
    * separated or divorced partners, and nobody who is a parent in another way.
+   * A late partner of a parent who is now with another parent of this person came
+   * before that parent, so needs a step link to count.
    */
   stepParentsOf(id: PersonId): readonly Person[];
   /** Children of step-parents who are not already in `siblingsOf`. */
@@ -132,9 +134,18 @@ export function createFamilyIndex(document: MapDocument): FamilyIndex {
     const parentIds = new Set(parents.map(({ person }) => person.id));
     const candidates = [
       ...parentsOf(id).filter(({ link }) => link.type === 'step'),
-      ...parents.flatMap(({ person }) =>
-        partnersOf(person.id).filter(({ link }) => !isFormer(link))
-      ),
+      ...parents.flatMap(({ person: parent }) => {
+        const partners = partnersOf(parent.id).filter(
+          ({ link }) => !isFormer(link)
+        );
+        const isWithOtherParent = partners.some(
+          ({ person, link }) =>
+            link.type !== 'widowed' && parentIds.has(person.id)
+        );
+        return partners.filter(
+          ({ link }) => link.type !== 'widowed' || !isWithOtherParent
+        );
+      }),
     ];
     const found = new Map(candidates.map(({ person }) => [person.id, person]));
     return [...found.values()]
