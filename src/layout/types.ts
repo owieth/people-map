@@ -75,6 +75,9 @@ export interface Portrait {
 
 export interface CardLayout {
   readonly personId: PersonId;
+  /** The full name and relationship, for screen readers; `lines` may be shortened. */
+  readonly name: string;
+  readonly relationship?: string;
   readonly rect: Rect;
   readonly isCenter: boolean;
   readonly isDeceased: boolean;
@@ -93,7 +96,10 @@ export interface ConnectorLayout {
   /** Unique within the layout and stable between runs. */
   readonly id: string;
   readonly kind: 'parent' | 'partner' | 'sibling';
-  /** The links this connector stands for; children of a couple can share one. */
+  /**
+   * The links this connector stands for; children of a couple can share one.
+   * Links that need a different stroke never share a connector.
+   */
   readonly linkIds: readonly LinkId[];
   /** Dashed for step-parents and for separated or divorced partners. */
   readonly stroke: 'solid' | 'dashed';
@@ -107,6 +113,8 @@ export interface ClusterLayout {
   readonly kind: 'group' | 'more-family' | 'others';
   /** Set when `kind` is `group`. */
   readonly groupId?: GroupId;
+  /** The full name; `title` may be shortened. */
+  readonly name: string;
   readonly rect: Rect;
   readonly title: TextLine;
   readonly personIds: readonly PersonId[];
@@ -114,17 +122,18 @@ export interface ClusterLayout {
 
 export type FitSuggestion = 'use-landscape' | 'use-a3' | 'hide-details';
 
+/** `suggestions` holds only what could still help, most useful first. */
 export type LayoutWarning =
   | {
       /** Even at the smallest size the map is larger than the page. */
       readonly code: 'does-not-fit';
-      /** Only what could still help, most useful first. */
       readonly suggestions: readonly FitSuggestion[];
     }
   | {
       /** The map fits, but only without these details the user wanted to see. */
       readonly code: 'details-dropped';
       readonly details: readonly DetailKey[];
+      readonly suggestions: readonly FitSuggestion[];
     };
 
 export interface LayoutResult {

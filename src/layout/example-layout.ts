@@ -40,6 +40,8 @@ function card(
   const nameBaseline = cy + radius + nameSize + 3;
   return {
     personId,
+    name: `${firstName} ${lastName}`,
+    ...(relationship ? { relationship } : {}),
     rect: { x, y, width, height },
     isCenter,
     isDeceased: options.isDeceased ?? false,
@@ -113,6 +115,7 @@ export const EXAMPLE_LAYOUT: LayoutResult = {
       id: 'group:friends',
       kind: 'group',
       groupId: 'friends',
+      name: 'Friends',
       rect: { x: 635, y: 80, width: 125, height: 130 },
       title: line('cluster-title', 'Friends', 697.5, 98, 12),
       personIds: ['friend'],
