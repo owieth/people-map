@@ -4,12 +4,17 @@ const EDITABLE =
   'input, textarea, [contenteditable]:not([contenteditable=false])';
 const OPEN_DIALOG = '[role=dialog], [role=alertdialog]';
 
-/** Spreadsheets and word processors copy text together with a picture of it. */
-function isTextForField({ target, clipboardData }: ClipboardEvent): boolean {
+/**
+ * Spreadsheets and word processors copy text together with a picture of it. A
+ * copied file can have its name as plain text, which only matters to a field.
+ */
+function isText({ target, clipboardData }: ClipboardEvent): boolean {
+  const types = clipboardData?.types ?? [];
+  if (!types.includes('text/plain')) return false;
   return (
-    target instanceof Element &&
-    target.matches(EDITABLE) &&
-    clipboardData?.types.includes('text/plain') === true
+    types.includes('text/html') ||
+    types.includes('text/rtf') ||
+    (target instanceof Element && target.matches(EDITABLE))
   );
 }
 
@@ -19,7 +24,7 @@ export function listenForPastedPhotos(
 ): () => void {
   function onPaste(event: ClipboardEvent): void {
     const files = [...(event.clipboardData?.files ?? [])];
-    if (files.length === 0 || isTextForField(event)) return;
+    if (files.length === 0 || isText(event)) return;
     const { photoRequest, selection } = store.getState();
     if (photoRequest || document.querySelector(OPEN_DIALOG)) return;
     event.preventDefault();
