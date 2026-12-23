@@ -206,6 +206,35 @@ test('keeps the selected card on screen when the view gets smaller', async ({
   await expect(card(page, 'Robin Hale')).toBeInViewport({ ratio: 0.99 });
 });
 
+test('a new layout keeps the card in view in place', async ({
+  page,
+  harnessUrl,
+}) => {
+  await openMap(page, harnessUrl);
+  await card(page, 'Robin Hale').press('+');
+  const robin = await boxOf(page, 'Robin Hale');
+  const joan = await boxOf(page, 'Joan Pike');
+  await page.getByText('Move everyone').click();
+  await expect
+    .poll(async () => (await boxOf(page, 'Joan Pike')).x - joan.x)
+    .toBeGreaterThan(50);
+  expect((await boxOf(page, 'Robin Hale')).x).toBeCloseTo(robin.x, 0);
+});
+
+test('a smaller view leaves the map alone when the selected card is not in it', async ({
+  page,
+  harnessUrl,
+}) => {
+  await openMap(page, harnessUrl);
+  await card(page, 'Joan Pike').click();
+  for (let step = 0; step < 6; step++) await page.keyboard.press('+');
+  for (let step = 0; step < 20; step++) await page.keyboard.press('ArrowRight');
+  for (let step = 0; step < 30; step++) await page.keyboard.press('ArrowLeft');
+  await expect(card(page, 'Joan Pike')).not.toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 660 });
+  await expect(card(page, 'Joan Pike')).not.toBeInViewport();
+});
+
 test('tells a drop on a card from a drop on empty space', async ({
   page,
   harnessUrl,
