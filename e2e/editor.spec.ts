@@ -79,6 +79,8 @@ test('a text field keeps its own undo', async ({ page }) => {
   await expect(title(page)).toHaveValue(/^(Family|Robin’s map)$/);
   // The app's own undo would offer a redo.
   await expect(redo(page)).toBeDisabled();
+  while (await undo(page).isEnabled()) await undo(page).click();
+  await expect(title(page)).toHaveValue('Robin’s map');
 });
 
 test('clearing the title letter by letter keeps the old one', async ({

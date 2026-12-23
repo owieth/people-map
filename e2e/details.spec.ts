@@ -5,8 +5,10 @@ import { expect, test } from './test';
 
 const panel = (page: Page) =>
   page.getByRole('complementary', { name: 'Details' });
-const nameOnMap = (page: Page, name: string) =>
-  page.getByRole('main', { name: 'Map' }).getByRole('button', { name });
+const cardOnMap = (page: Page, name: string) =>
+  page
+    .getByRole('main', { name: 'Map' })
+    .getByRole('button', { name: new RegExp(`^${name}`) });
 const undo = (page: Page) => page.getByRole('button', { name: 'Undo' });
 
 async function openSample(page: Page): Promise<void> {
@@ -16,7 +18,7 @@ async function openSample(page: Page): Promise<void> {
 }
 
 async function openPerson(page: Page, name: string): Promise<void> {
-  await nameOnMap(page, name).click();
+  await cardOnMap(page, name).click();
   await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText(name);
 }
 
@@ -224,6 +226,11 @@ test('groups can be created, renamed, ordered and deleted', async ({
     .last()
     .getByLabel('Name')
     .fill('Quire');
+  const type = panel(page).getByRole('listitem').last().getByLabel('Type');
+  await type.selectOption('club');
+  expect((await readSavedMap(page)).groups).toContainEqual(
+    expect.objectContaining({ name: 'Quire', type: 'club' })
+  );
   const moveUp = panel(page).getByRole('button', { name: 'Move Quire up' });
   await moveUp.click();
   await expect(moveUp).toBeFocused();
@@ -296,11 +303,11 @@ test('deleting a person says what goes with them and can be undone', async ({
   );
   await expectAccessible(page);
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(nameOnMap(page, 'Peter Whitfield')).toBeHidden();
+  await expect(cardOnMap(page, 'Peter Whitfield')).toBeHidden();
   await expect(panel(page)).toBeHidden();
   await expect(page.getByRole('main', { name: 'Map' })).toBeFocused();
   await page.keyboard.press('ControlOrMeta+z');
-  await expect(nameOnMap(page, 'Peter Whitfield')).toBeVisible();
+  await expect(cardOnMap(page, 'Peter Whitfield')).toBeVisible();
   const after = await readSavedMap(page);
   expect({ ...after, revision: 0 }).toEqual({ ...before, revision: 0 });
 
@@ -312,8 +319,8 @@ test('deleting a person says what goes with them and can be undone', async ({
 
 test('the focus moves into the panel and back', async ({ page }) => {
   await openSample(page);
-  const name = nameOnMap(page, 'Peter Whitfield');
-  await name.focus();
+  const card = cardOnMap(page, 'Peter Whitfield');
+  await card.focus();
   await page.keyboard.press('Enter');
   const heading = panel(page).getByRole('heading', { level: 2 });
   await expect(heading).toBeFocused();
@@ -328,8 +335,69 @@ test('the focus moves into the panel and back', async ({ page }) => {
   await panel(page).getByLabel('Name', { exact: true }).fill('');
   await page.keyboard.press('Escape');
   await expect(panel(page)).toBeHidden();
-  await expect(name).toBeFocused();
+  await expect(card).toBeFocused();
   await expect(undo(page)).toBeDisabled();
+});
+
+test('selecting the open person again moves the focus to the panel', async ({
+  page,
+}) => {
+  await openSample(page);
+  await openPerson(page, 'Peter Whitfield');
+  await cardOnMap(page, 'Peter Whitfield').focus();
+  await page.keyboard.press('Enter');
+  await expect(panel(page).getByRole('heading', { level: 2 })).toBeFocused();
+});
+
+test('Escape clears the chosen person before it closes the panel', async ({
+  page,
+}) => {
+  await openSample(page);
+  await openPerson(page, 'Peter Whitfield');
+  await choosePerson(page, 'Diane', /Diane Foster/);
+  const picker = panel(page).getByLabel('Link to someone on the map');
+  await expect(picker).toHaveValue(/Diane Foster/);
+  await picker.press('Escape');
+  await expect(picker).toHaveValue('');
+  await expect(panel(page)).toBeVisible();
+  await picker.press('Escape');
+  await expect(panel(page)).toBeHidden();
+});
+
+test('the focus stays in the panel when undo removes the control', async ({
+  page,
+}) => {
+  await openSample(page);
+  await page.getByRole('button', { name: 'Groups' }).click();
+  await panel(page).getByLabel('New group').fill('Choir');
+  await page.keyboard.press('Enter');
+  const rows = panel(page).getByRole('listitem');
+  const count = await rows.count();
+  await rows.last().getByRole('button', { name: 'Delete Choir' }).focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(rows).toHaveCount(count - 1);
+  await expect(panel(page).getByRole('heading', { level: 2 })).toBeFocused();
+});
+
+test('a birthday that does not exist keeps the saved one', async ({ page }) => {
+  await openSample(page);
+  await openPerson(page, 'Diane Foster');
+  const birthday = panel(page).getByRole('group', { name: 'Birthday' });
+  const day = birthday.getByLabel('Day');
+  await birthday.getByLabel('Month').selectOption('2');
+  await day.fill('12');
+  await birthday.getByLabel('Year').fill('');
+  await panel(page).getByLabel('Job').focus();
+  await day.selectText();
+  await day.pressSequentially('31');
+  await panel(page).getByLabel('Job').focus();
+  await expect(birthday.getByRole('alert')).toContainText('does not exist');
+  await expect(day).toHaveValue('31');
+  await expect(day).toHaveAttribute('aria-invalid', 'true');
+  expect((await readPerson(page, 'Diane Foster'))?.birthday).toEqual({
+    day: 12,
+    month: 2,
+  });
 });
 
 test('a removed photo comes back with undo', async ({ page }) => {
@@ -354,7 +422,10 @@ for (const width of [1280, 360]) {
     await expect(panel(page).getByLabel('New group')).toBeVisible();
     await expectAccessible(page);
     expect(
-      await page.evaluate(() => document.documentElement.scrollWidth)
-    ).toBe(width);
+      await page.evaluate(() => {
+        const { scrollWidth, scrollHeight } = document.documentElement;
+        return { scrollWidth, scrollHeight };
+      })
+    ).toEqual({ scrollWidth: width, scrollHeight: 740 });
   });
 }
