@@ -1,5 +1,10 @@
 export { isRealBirthday } from './birthday';
 export { ModelError, type ModelErrorCode } from './errors';
+export {
+  createFamilyIndex,
+  type FamilyIndex,
+  type Relative,
+} from './family-index';
 export { LIMITS } from './limits';
 export {
   addGroup,
