@@ -6,16 +6,20 @@
     "dev": "node scripts/check-port.mjs 3777 && next dev --hostname localhost --port 3777",
     "build": "next build",
     "start": "node scripts/check-port.mjs 3777 && node scripts/serve-export.mjs 3777",
-    "typecheck": "next typegen && tsc --noEmit",
-    "lint": "eslint . --max-warnings 0",
+    "lint": "eslint --max-warnings 0",
+    "check-types": "next typegen && tsc --noEmit",
+    "prettier": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "react-doctor": "react-doctor --no-telemetry",
+    "react-doctor:check": "react-doctor --no-telemetry --scope full --blocking warning"
   },
   "dependencies": {
-    "@base-ui/react": "1.10.0",
+    "@base-ui/react": "1.9.0",
     "clsx": "2.1.1",
     "idb": "8.0.4",
-    "lucide-react": "1.96.0",
+    "lucide-react": "1.93.0",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -24,7 +28,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.66.1",
+    "@playwright/test": "1.66.0",
     "@tailwindcss/turbopack": "4.3.5",
     "@types/fontkit": "2.0.9",
     "@types/node": "24.19.5",
@@ -35,11 +39,14 @@
     "fake-indexeddb": "6.2.9",
     "fontkit": "3.1.1",
     "pdfjs-dist": "6.5.438",
+    "prettier": "3.10.3",
+    "prettier-plugin-tailwindcss": "0.8.1",
+    "react-doctor": "0.9.23",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   },
-  "packageManager": "npm@11.6.2",
+  "packageManager": "pnpm@10.29.3",
   "engines": {
     "node": "^22.13.0 || >=24.0.0"
   }

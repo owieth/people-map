@@ -15,3 +15,22 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+# People Map: project guide
+
+A single Next.js app that runs locally and is built as a static export. Read [SPEC.md](SPEC.md) first: it holds the shared decisions and the folder each issue owns.
+
+## Commands
+
+- `pnpm dev`, `pnpm build`, `pnpm start` (serves `out/`), `pnpm test`, `pnpm test:e2e` (run `pnpm build` first).
+- Before pushing: `pnpm prettier`, then `pnpm lint`, `pnpm check-types`, `pnpm test` and `pnpm react-doctor:check`. CI runs the same checks.
+- `pnpm dev` always uses port 3777 and fails when it is taken. In a second worktree, use `pnpm exec next dev --port <port>`; its data is separate. The browser tests pick a port per checkout; `E2E_PORT` overrides it.
+
+## Conventions
+
+- **Dependencies:** pnpm only, exact versions, and nothing published in the last seven days (`minimumReleaseAge`). Add a package only when SPEC.md can justify it, with the lockfile in the same commit.
+- **Commits:** conventional commits, atomic, on a branch. Pull requests are merged with a merge commit, never squashed.
+- **Files:** kebab-case names. Unit tests sit next to the code as `*.test.ts`; browser tests are `e2e/*.spec.ts`.
+- **Imports:** `@/<folder>` across folders, relative paths inside one. ESLint enforces the table in SPEC.md; keep both in sync.
+- **Privacy:** no request may leave the app's own address, and no real people in code, tests or issues.
+- **UI:** Base UI primitives, Tailwind tokens from `src/app/globals.css`, and `cn` from `@/ui`.
