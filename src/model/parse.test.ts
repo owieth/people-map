@@ -43,7 +43,8 @@ function broken(changes: Record<string, unknown>) {
 
 describe('parseMapDocument', () => {
   it('returns a valid document unchanged after a trip through JSON', () => {
-    expect(parseMapDocument(JSON.parse(JSON.stringify(valid)))).toEqual({
+    const file = JSON.stringify(valid);
+    expect(parseMapDocument(JSON.parse(file))).toEqual({
       ok: true,
       document: valid,
     });
