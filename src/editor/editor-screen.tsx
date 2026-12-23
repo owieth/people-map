@@ -1,0 +1,97 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import type { MapId } from '@/model';
+import { type StorageError, storageErrorText } from '@/storage';
+import { DetailsPanel } from './details/details-panel';
+import { EditorContext } from './editor-context';
+import { FileControl } from './file-control';
+import { focusWhenShown, MAP_ELEMENT_ID } from './focus-when-shown';
+import { LeaveLink } from './leave-link';
+import { MapCanvas } from './map-canvas';
+import { MapTitle } from './map-title';
+import { PhotoImport } from './photos/photo-import';
+import { SaveProblem, SaveState } from './save-status';
+import { UndoButtons } from './undo-buttons';
+import { useEditorSession } from './use-editor-session';
+
+interface EditorScreenProps {
+  readonly mapId: MapId;
+  /** Shows the list of maps. */
+  readonly onLeave: () => void;
+}
+
+export function EditorScreen({ mapId, onLeave }: EditorScreenProps) {
+  const [loadCount, setLoadCount] = useState(0);
+  return (
+    <OpenEditor
+      key={`${mapId} ${loadCount}`}
+      mapId={mapId}
+      onLeave={onLeave}
+      onReload={() => setLoadCount(count => count + 1)}
+    />
+  );
+}
+
+function OpenEditor({
+  mapId,
+  onLeave,
+  onReload,
+}: EditorScreenProps & { readonly onReload: () => void }) {
+  const session = useEditorSession(mapId);
+  if (session.state === 'opening') return null;
+  if (session.state === 'failed') return <MapNotOpened error={session.error} />;
+  return (
+    <EditorContext value={session.store}>
+      <div className="flex h-dvh flex-col">
+        <header className="flex items-center gap-1 border-b border-line px-2 py-2 sm:gap-3 sm:px-4">
+          <LeaveLink onLeave={onLeave} />
+          <div className="min-w-0 flex-1">
+            <MapTitle />
+          </div>
+          <SaveState />
+          <FileControl />
+          <UndoButtons />
+        </header>
+        <SaveProblem onReload={onReload} />
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <main
+            id={MAP_ELEMENT_ID}
+            ref={focusWhenShown}
+            tabIndex={-1}
+            aria-label="Map"
+            className="relative min-h-0 min-w-0 flex-1 overflow-auto focus:outline-none"
+          >
+            <MapCanvas />
+          </main>
+          <DetailsPanel />
+        </div>
+        <PhotoImport />
+      </div>
+    </EditorContext>
+  );
+}
+
+function MapNotOpened({ error }: { readonly error: StorageError }) {
+  return (
+    <main className="mx-auto flex max-w-xl flex-col items-start gap-6 px-6 py-12 sm:py-20">
+      <h1
+        ref={focusWhenShown}
+        tabIndex={-1}
+        className="font-serif text-3xl font-semibold text-balance focus:outline-none"
+      >
+        This map did not open
+      </h1>
+      <p role="alert" className="text-lg text-pretty">
+        {storageErrorText(error.code)}
+      </p>
+      <Link
+        href="/"
+        className="rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        All maps
+      </Link>
+    </main>
+  );
+}

@@ -13,7 +13,7 @@ A website that runs locally and draws a printable one-page map of the people aro
 - **Static export.** Client-side only: no API routes, server actions or environment variables. The editor loads in the browser only.
 - **No dynamic map route.** A static export cannot know local map ids, so the open map is a query parameter (`/?map=<id>`), never `/maps/[id]`.
 - **Port 3777, always.** Browser storage belongs to the exact address `http://localhost:3777`. A taken port is an error, never a reason to move.
-- **Nothing leaves the browser.** No third-party requests; fonts are self-hosted; Next.js telemetry is off.
+- **Nothing leaves the browser.** No third-party requests; fonts are self-hosted; Next.js telemetry is off. A content security policy blocks loads and connections to other addresses (`src/content-security-policy.mjs`): a new kind of source, such as a worker or a frame, has to be added there.
 - **App name** lives only in `src/config.ts`.
 - **Project file** is one JSON file with photos as base64. No zip dependency.
 
@@ -55,6 +55,20 @@ A pure function of document, labels, page, visible details and text measurer. No
 5. **Fit:** shrink names to 9 pt, then drop details one at a time (birthday, other groups, location, workplace, job, nickname), then shrink to 7 pt. Details dropped last return if there is room at the final size. If it still does not fit, return a layout larger than the page, without overlaps. Dropped details and a map that does not fit each come with a warning that suggests what can still help: landscape, A3 or hiding details.
 
 **Text measurement** uses an advance-width table generated from the self-hosted font files, so Node and every browser agree. The result holds final positions and wrapped text lines; the renderer only draws them. It takes photos as a map from `photoId` to image URL, so it never touches storage; PNG export passes data URLs.
+
+**Drawing:** `MapSvg` is the one drawing for screen, print and PNG. It needs only the two fonts from the page around it. `MapView` adds zoom, pan, selection and file drops on screen; "+" buttons go in its `overlay`, which is HTML outside the SVG and so never printed or exported.
+
+## Editor (`src/editor`)
+
+One store per open map (`editor-store.ts`). Read it with `useEditorState(state => state.document)`, act through `useEditorStore()`.
+
+- **Edits:** `edit(map => …)` applies any number of model operations as one undo step and saves. A broken rule comes back as a `ModelError`, and the map stays as it was.
+- **Typing:** pass `{ field: 'person:<id>:job' }` with each change; it becomes one undo step. On blur call `endField`, or `revertField` when the text is invalid.
+- **Photos:** everything that takes files calls `requestPhoto`, which opens the crop dialog. `addPhoto(blob, change)` stores the result and makes the edit that uses it. `photoUrls` holds the image URLs.
+- **Selection:** `select` a person or the list of groups; not undoable.
+- **Shortcuts** leave text fields and dialogs alone, except a dialog marked with `ALLOW_UNDO`.
+- **Leaving** saves and closes the map. If saving fails, the store stays in memory until the map is opened again (`editor-sessions.ts`).
+- **Slots**, one folder per issue: `add-people` (#12) on top of the map, `details` (#13) next to it, `photos` (#14) for the crop dialog. `map-canvas.tsx` holds the map.
 
 ## File structure
 
