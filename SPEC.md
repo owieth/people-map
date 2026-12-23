@@ -31,6 +31,7 @@ A website that runs locally and draws a printable one-page map of the people aro
 | `Membership`  | `personId`, `groupId`, `primary`                                                                                                                                                 |
 
 - **Gender** (female, male, unspecified) is optional. "Maternal grandmother" cannot be derived from links alone. "+ Mother" and "+ Father" set it; without it labels are neutral ("Grandparent", "Sibling").
+- **Half-siblings** share one parent, and the other parent of each is known. It is also enough when their other parent is a step-parent of the person in the middle.
 - **Sibling links:** "+ Mother" and "+ Father" link the new parent to the person and to everyone joined to them by sibling links, as one undo step.
 - **Rules:** no self links, ancestor cycles or duplicate links; exactly one primary group for a person who has groups; the centre person cannot be removed; birthdays are real dates (29 February without a year is valid).
 - **Operations** are pure: document and ids in, new document out, `ModelError` when a rule is broken. Callers create the ids. Removing a person removes their links and memberships.
@@ -51,7 +52,7 @@ A pure function of document, labels, page, visible details and text measurer. No
 1. **Place** each person once. Family goes in the tree; other relatives in "More family"; everyone else in their primary group; people with neither in "Others". Sort by `order`, then id.
 2. **Tree rows:** grandparents (father's side left, mother's side right), parents, then siblings, centre person (largest card) and partner, then children. The partner's parents and siblings form a small tree on the partner's side. New partners of parents stand on the outside, former partners of the centre person opposite the current one, and their families go in "More family". Rows that are too wide stack siblings on top of each other.
 3. **Connect** relatives with horizontal and vertical segments in the gaps between cards. Lines only join people in the tree who are in the same row as partners or siblings, or in neighbouring rows as parent and child. Someone with two roles keeps the first, so a grandmother who adopted the centre person stands with the parents and only that line is drawn.
-4. **Cluster** groups around the tree as labelled blocks, without lines. Groups without anyone to show are left out.
+4. **Cluster** groups around the tree as labelled blocks, without lines. Groups without anyone to show are left out; the editor shows them in a row above the map, with a "+" for the first person.
 5. **Fit:** shrink names to 9 pt, then drop details one at a time (birthday, other groups, location, workplace, job, nickname), then shrink to 7 pt, and only then cut names. Until then every name is in full: it takes more lines, then a slightly smaller size (never below 7 pt), then a wider card, and breaks inside a word only when nothing else works. Details dropped last return if there is room at the final size. If it still does not fit, return a layout larger than the page, without overlaps. Dropped details, cut names and a map that does not fit each come with a warning that suggests what can still help: landscape, A3 or hiding details.
 
 **Text measurement** uses an advance-width table generated from the self-hosted font files, so Node and every browser agree. The result holds final positions and wrapped text lines; the renderer only draws them. It takes photos as a map from `photoId` to image URL, so it never touches storage; PNG export passes data URLs.
@@ -63,7 +64,7 @@ A pure function of document, labels, page, visible details and text measurer. No
 One store per open map (`editor-store.ts`). Read it with `useEditorState(state => state.document)`, act through `useEditorStore()`.
 
 - **Edits:** `edit(map => …)` applies any number of model operations as one undo step and saves. A broken rule comes back as a `ModelError`, and the map stays as it was.
-- **Typing:** pass `{ field: 'person:<id>:job' }` with each change; it becomes one undo step. On blur call `endField`, or `revertField` when the text is invalid.
+- **Typing:** pass `{ field: 'person:<id>:job' }` with each change; it becomes one undo step. Report text that cannot be saved with `holdInvalidText`, and call `endField` on blur: the next undo, or leaving the field, then takes back only that text and leaves no undo step.
 - **Photos:** everything that takes files calls `requestPhoto`, which opens the crop dialog. `addPhoto(blob, change)` stores the result and makes the edit that uses it. `photoUrls` holds the image URLs. A photo for a person replaces theirs; without a person, each file asks for a name and becomes a new person. The stored JPEG has at most 512 × 512 px and is drawn from pixels, so nothing of the original's metadata remains.
 - **Selection:** `select` a person or the list of groups to open the details panel; not undoable. It ends when the person leaves the map, and undo does not select them again.
 - **Focus** returns to the element with the person's `data-person-id` on the map when the panel closes.

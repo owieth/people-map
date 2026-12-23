@@ -47,16 +47,27 @@ function OpenEditor({
   return (
     <EditorContext value={session.store}>
       <div className="flex h-dvh flex-col">
-        <header className="flex items-center gap-1 border-b border-line px-2 py-2 sm:gap-3 sm:px-4">
+        <header className="flex flex-wrap items-center gap-x-1 border-b border-line px-2 py-2 sm:gap-x-3 sm:px-4">
           <LeaveLink onLeave={onLeave} />
           <div className="min-w-0 flex-1">
             <MapTitle />
           </div>
           <SaveState />
-          <GroupsButton />
-          <FileControl />
-          <OutputControl />
-          <UndoButtons />
+          {/* A row of its own until there is room for the title next to it. */}
+          <div className="flex basis-full flex-wrap items-center gap-1 sm:gap-3 lg:basis-auto">
+            <GroupsButton />
+            <div
+              role="group"
+              aria-label="Save and print"
+              className="flex flex-wrap items-center gap-1 sm:gap-3"
+            >
+              <FileControl />
+              <OutputControl />
+            </div>
+            <div className="ml-auto">
+              <UndoButtons />
+            </div>
+          </div>
         </header>
         <SaveProblem onReload={onReload} />
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">

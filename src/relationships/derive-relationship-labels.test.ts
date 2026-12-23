@@ -246,6 +246,69 @@ const FAMILIES: readonly [string, Family, Readonly<Record<string, string>>][] =
       { mum: 'Parent', dad: 'Father', bro: 'Brother' },
     ],
     [
+      'a child of my mother and my stepfather is a half-sibling',
+      {
+        parents: [
+          ['mum', 'me'],
+          ['mum', 'lotta'],
+          ['sten', 'lotta'],
+        ],
+        partners: [['mum', 'sten', 'partner']],
+      },
+      { mum: 'Parent', sten: 'Step-parent', lotta: 'Half-sibling' },
+    ],
+    [
+      'after a divorce he is no stepfather, and nothing proves "half"',
+      {
+        parents: [
+          ['mum', 'me'],
+          ['mum', 'lotta'],
+          ['sten', 'lotta'],
+        ],
+        partners: [['mum', 'sten', 'divorced']],
+      },
+      { mum: 'Parent', lotta: 'Sibling' },
+    ],
+    [
+      'a sister the stepfather adopted can share both parents by birth',
+      {
+        parents: [
+          ['mum', 'me'],
+          ['mum', 'lotta'],
+          ['sten', 'lotta', 'adoptive'],
+        ],
+        partners: [['mum', 'sten', 'married']],
+        female: 'lotta',
+      },
+      { mum: 'Parent', sten: 'Step-parent', lotta: 'Sister' },
+    ],
+    [
+      'a sister my mother and stepfather adopted is a half-sister',
+      {
+        parents: [
+          ['mum', 'me'],
+          ['mum', 'lotta', 'adoptive'],
+          ['sten', 'lotta', 'adoptive'],
+        ],
+        partners: [['mum', 'sten', 'married']],
+        female: 'lotta',
+      },
+      { mum: 'Parent', sten: 'Step-parent', lotta: 'Half-sister' },
+    ],
+    [
+      'a step link proves "half" also after a divorce',
+      {
+        parents: [
+          ['mum', 'me'],
+          ['sten', 'me', 'step'],
+          ['mum', 'lotta'],
+          ['sten', 'lotta', 'unknown'],
+        ],
+        partners: [['mum', 'sten', 'divorced']],
+      },
+      { mum: 'Parent', sten: 'Step-parent', lotta: 'Half-sibling' },
+    ],
+    [
       'two shared parents make full siblings',
       { parents: [...MUM_AND_DAD, ['mum', 'bro'], ['dad', 'bro']] },
       { mum: 'Parent', dad: 'Parent', bro: 'Sibling' },
