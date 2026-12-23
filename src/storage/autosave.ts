@@ -12,8 +12,10 @@ export type AutosaveStatus =
 export interface AutosaveOptions {
   readonly save: (document: MapDocument) => Promise<SaveInfo>;
   /** Of the document as it was loaded. */
-  readonly info: SaveInfo;
-  readonly onChange: (status: AutosaveStatus, info: SaveInfo) => void;
+  readonly revision: number;
+  readonly onChange: (status: AutosaveStatus) => void;
+  /** Called after each save, before `onChange`. */
+  readonly onSaved?: (info: SaveInfo) => void;
   /** Saves after this pause in the editing, in milliseconds. */
   readonly delay?: number;
   /** Saves at least this often while the editing goes on. */
@@ -30,12 +32,13 @@ export interface Autosave {
 
 export function createAutosave({
   save,
-  info: loadedInfo,
+  revision: loadedRevision,
   onChange,
+  onSaved,
   delay = 400,
   maxDelay = 3000,
 }: AutosaveOptions): Autosave {
-  let info = loadedInfo;
+  let revision = loadedRevision;
   let status: AutosaveStatus = { state: 'saved' };
   let pending: MapDocument | undefined;
   let running: Promise<void> | undefined;
@@ -44,7 +47,7 @@ export function createAutosave({
 
   function report(next: AutosaveStatus): void {
     status = next;
-    onChange(status, info);
+    onChange(status);
   }
 
   async function savePending(): Promise<void> {
@@ -52,7 +55,9 @@ export function createAutosave({
       const document = pending;
       pending = undefined;
       try {
-        info = await save(withRevision(document, info.revision));
+        const saved = await save(withRevision(document, revision));
+        revision = saved.revision;
+        onSaved?.(saved);
       } catch (error) {
         pending ??= document;
         const failure =
@@ -61,10 +66,12 @@ export function createAutosave({
             : new StorageError('unavailable', 'Saving failed.', {
                 cause: error,
               });
+        running = undefined;
         report({ state: 'failed', error: failure });
         return;
       }
     }
+    running = undefined;
     report({ state: 'saved' });
   }
 
@@ -72,11 +79,7 @@ export function createAutosave({
     clearTimeout(pauseTimer);
     clearTimeout(maxTimer);
     maxTimer = undefined;
-    if (pending && !running) {
-      running = savePending().finally(() => {
-        running = undefined;
-      });
-    }
+    if (pending) running ??= savePending();
     await running;
     return status;
   }
@@ -95,10 +98,12 @@ export function createAutosave({
 }
 
 /**
- * Saves when the tab is hidden or closed. A tab that closes within the short
- * pause before a save, or after a failed one, asks the user first.
+ * Saves as soon as the tab is hidden. A page that goes away has no time to finish
+ * a save, so while there are unsaved edits the browser asks before leaving.
  */
-export function flushWhenLeaving(autosave: Autosave): () => void {
+export function flushWhenLeaving(
+  autosave: Pick<Autosave, 'flush' | 'hasUnsavedEdits'>
+): () => void {
   const flush = () => void autosave.flush();
   const flushWhenHidden = () => {
     if (document.visibilityState === 'hidden') flush();

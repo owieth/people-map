@@ -34,7 +34,7 @@ beforeEach(() => {
   statuses = [];
   autosave = createAutosave({
     save,
-    info: { revision: 5, changedAt: 0, isFileCurrent: false },
+    revision: 5,
     onChange: status => statuses.push(status.state),
     delay: 400,
     maxDelay: 1000,
@@ -108,6 +108,26 @@ describe('createAutosave', () => {
     expect(savedRevisions()).toEqual([5, 5]);
   });
 
+  it('saves an edit made while reporting', async () => {
+    let unsavedWhenSaved: boolean | undefined;
+    const reporting: Autosave = createAutosave({
+      save,
+      revision: 0,
+      onChange({ state }) {
+        if (state !== 'saved' || unsavedWhenSaved !== undefined) return;
+        unsavedWhenSaved = reporting.hasUnsavedEdits();
+        reporting.schedule(titled('B'));
+        void reporting.flush();
+      },
+    });
+    reporting.schedule(titled('A'));
+    await reporting.flush();
+    await vi.runAllTimersAsync();
+    expect(savedTitles()).toEqual(['A', 'B']);
+    expect(unsavedWhenSaved).toBe(false);
+    expect(reporting.hasUnsavedEdits()).toBe(false);
+  });
+
   it('does nothing when there is nothing to save', async () => {
     expect(await autosave.flush()).toEqual({ state: 'saved' });
     expect(save).not.toHaveBeenCalled();
@@ -130,7 +150,7 @@ describe('flushWhenLeaving', () => {
     return event;
   };
 
-  it('saves at once when the tab is hidden or closed', () => {
+  it('saves at once when the tab is hidden', () => {
     const tab = stubTab();
     flushWhenLeaving(autosave);
     autosave.schedule(titled('A'));
@@ -141,8 +161,16 @@ describe('flushWhenLeaving', () => {
     expect(savedTitles()).toEqual(['A']);
   });
 
-  it('asks before leaving only while there are unsaved edits', async () => {
+  it('saves at once when the page goes away', () => {
     stubTab();
+    flushWhenLeaving(autosave);
+    autosave.schedule(titled('A'));
+    window.dispatchEvent(new Event('pagehide'));
+    expect(savedTitles()).toEqual(['A']);
+  });
+
+  it('asks before leaving only while there are unsaved edits', async () => {
+    const tab = stubTab();
     const stop = flushWhenLeaving(autosave);
     expect(leave().defaultPrevented).toBe(false);
     autosave.schedule(titled('A'));
@@ -155,6 +183,8 @@ describe('flushWhenLeaving', () => {
     autosave.schedule(titled('B'));
     expect(leave().defaultPrevented).toBe(false);
     window.dispatchEvent(new Event('pagehide'));
+    tab.visibilityState = 'hidden';
+    tab.dispatchEvent(new Event('visibilitychange'));
     expect(savedTitles()).toEqual(['A']);
   });
 });
