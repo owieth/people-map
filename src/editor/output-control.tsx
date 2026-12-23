@@ -2,7 +2,7 @@
 
 import { fitsPage } from '@/layout';
 import { updatePageSettings } from '@/model';
-import { type Drawing, PrintDialog } from '@/output';
+import { type Drawing, OutputDialog } from '@/output';
 import { useEditorState, useEditorStore } from './editor-context';
 import { readLayoutNotice } from './layout-notice';
 import { layoutDocument, useLayout } from './map-layout';
@@ -23,7 +23,7 @@ export function OutputControl() {
   }
 
   return (
-    <PrintDialog
+    <OutputDialog
       page={page}
       onPageChange={changes =>
         store.edit(map => updatePageSettings(map, changes))

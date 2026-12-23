@@ -5,6 +5,7 @@ import {
   type Photos,
   StorageError,
 } from '@/storage';
+import { toFileName } from '@/ui';
 import { readProjectFile, usedPhotoIds, writeProjectFile } from './format';
 
 type ImportStorage = Pick<MapStorage, 'createMap' | 'markSavedToFile'>;
@@ -68,10 +69,5 @@ export async function createProjectFile(
 }
 
 export function projectFileName(title: string): string {
-  const allowed = title.replace(/[\p{C}\s\\/:*?"<>|]+/gu, ' ');
-  const short = [...allowed.replace(/^[.\s]+/, '')]
-    .slice(0, 60)
-    .join('')
-    .trim();
-  return `${short || 'Map'}.people-map.json`;
+  return `${toFileName(title)}.people-map.json`;
 }
