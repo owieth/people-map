@@ -80,10 +80,11 @@ export interface EditorStore {
   /**
    * Stores a photo that is ready to show, then makes the edit that uses it:
    * `addPhoto(blob, (map, photoId) => updatePerson(map, id, { photoId }))`.
-   * Leaving the map waits for it. Rejects with a `StorageError`.
+   * Leaving the map waits for it, also while the photo is still being made, so pass
+   * the promise. Rejects with a `StorageError`.
    */
   readonly addPhoto: (
-    photo: Blob,
+    photo: Blob | Promise<Blob>,
     change: (document: MapDocument, photoId: PhotoId) => MapDocument
   ) => Promise<ModelError | null>;
   /** Saves now, for example before an export. Never rejects. */
@@ -173,7 +174,8 @@ export async function openEditor(
     }
   };
 
-  async function storePhoto(photo: Blob): Promise<PhotoId> {
+  async function storePhoto(making: Blob | Promise<Blob>): Promise<PhotoId> {
+    const photo = await making;
     const photoId = crypto.randomUUID();
     await storage.addPhoto(mapId, photoId, photo);
     photoUrls = new Map(photoUrls).set(photoId, URL.createObjectURL(photo));

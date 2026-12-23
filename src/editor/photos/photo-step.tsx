@@ -94,14 +94,19 @@ export function PhotoStep({
     };
   }, [file]);
 
-  async function save({ image, crop }: CroppedImage): Promise<void> {
-    const photo = await makePhoto(image, crop);
+  async function save(
+    { image, crop }: CroppedImage,
+    isMounted: () => boolean
+  ): Promise<void> {
     const newId = crypto.randomUUID();
-    const problem = await store.addPhoto(photo, (map, photoId) =>
-      personId
-        ? updatePerson(map, personId, { photoId })
-        : addPerson(map, { id: newId, name: name.trim(), photoId })
+    const problem = await store.addPhoto(
+      makePhoto(image, crop),
+      (map, photoId) =>
+        personId
+          ? updatePerson(map, personId, { photoId })
+          : addPerson(map, { id: newId, name: name.trim(), photoId })
     );
+    if (!isMounted()) return;
     if (problem) return setSaveProblem(editProblem(problem));
     if (!personId) onAdded(newId);
     onNext();
@@ -116,10 +121,10 @@ export function PhotoStep({
       return;
     }
     setSaveProblem(undefined);
-    run(async () => {
+    run(async isMounted => {
       onSavingChange(true);
       try {
-        await save(cropped);
+        await save(cropped, isMounted);
       } catch (error) {
         setSaveProblem(
           error instanceof StorageError
@@ -138,6 +143,14 @@ export function PhotoStep({
         <div className="flex flex-col gap-1.5">
           <p className="truncate font-semibold">{file.name}</p>
           <ErrorText>{readProblem}</ErrorText>
+        </div>
+      )}
+      {!cropped && readProblem === undefined && (
+        <div
+          role="status"
+          className="flex size-64 items-center justify-center self-center rounded-md bg-line/40 text-sm text-ink-muted"
+        >
+          Opening the photo…
         </div>
       )}
       {cropped && (
@@ -194,7 +207,15 @@ export function PhotoStep({
               Cancel
             </Button>
           )}
-          <Button key="next" autoFocus onClick={onNext}>
+          <Button
+            key="next"
+            autoFocus
+            // Enter held down since the last photo would skip the message.
+            onKeyDown={event => {
+              if (event.repeat) event.preventDefault();
+            }}
+            onClick={onNext}
+          >
             {hasNext ? 'Skip' : 'Close'}
           </Button>
         </div>
