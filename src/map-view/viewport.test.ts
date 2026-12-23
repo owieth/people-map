@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { EXAMPLE_LAYOUT } from '@/layout/example-layout';
+import {
+  clampViewport,
+  findCardAt,
+  fitViewport,
+  getMapArea,
+  panBy,
+  revealRect,
+  toLayout,
+  toScreen,
+  zoomAt,
+} from './viewport';
+
+const area = { x: 0, y: 0, width: 800, height: 600 };
+const size = { width: 1000, height: 700 };
+
+describe('getMapArea', () => {
+  it('is the page when everything fits', () => {
+    const { width, height } = EXAMPLE_LAYOUT.page;
+    expect(getMapArea(EXAMPLE_LAYOUT)).toEqual({ x: 0, y: 0, width, height });
+  });
+
+  it('grows on every side for a map that is larger than the page', () => {
+    const bounds = { x: -50, y: -20, width: 2000, height: 1000 };
+    expect(getMapArea({ ...EXAMPLE_LAYOUT, bounds })).toEqual(bounds);
+  });
+});
+
+describe('the viewport', () => {
+  const fitted = fitViewport(area, size);
+
+  it('fits the whole map in the middle', () => {
+    const topLeft = toScreen(fitted, area);
+    const bottomRight = toScreen(fitted, { x: 800, y: 600 });
+    expect(topLeft.y).toBeCloseTo(24);
+    expect(bottomRight.y).toBeCloseTo(700 - 24);
+    expect(topLeft.x).toBeCloseTo(1000 - bottomRight.x);
+  });
+
+  it('keeps the point under the pointer when zooming', () => {
+    const anchor = { x: 300, y: 200 };
+    const zoomed = zoomAt(fitted, anchor, 2, area, size);
+    expect(zoomed.scale).toBeCloseTo(fitted.scale * 2);
+    const before = toLayout(fitted, anchor);
+    const after = toLayout(zoomed, anchor);
+    expect(after.x).toBeCloseTo(before.x);
+    expect(after.y).toBeCloseTo(before.y);
+  });
+
+  it('limits the zoom', () => {
+    const anchor = { x: 0, y: 0 };
+    expect(zoomAt(fitted, anchor, 1000, area, size).scale).toBe(8);
+    expect(zoomAt(fitted, anchor, 0.001, area, size).scale).toBeCloseTo(
+      fitted.scale / 2
+    );
+  });
+
+  it('never loses the map', () => {
+    for (const distance of [-1e6, 1e6]) {
+      const moved = clampViewport(
+        panBy(fitted, distance, distance),
+        area,
+        size
+      );
+      const start = toScreen(moved, area);
+      const end = toScreen(moved, { x: 800, y: 600 });
+      expect(start.x).toBeLessThanOrEqual(1000 - 63.9);
+      expect(start.y).toBeLessThanOrEqual(700 - 63.9);
+      expect(end.x).toBeGreaterThanOrEqual(63.9);
+      expect(end.y).toBeGreaterThanOrEqual(63.9);
+    }
+  });
+
+  it('moves only as far as needed to show a card', () => {
+    const viewport = { x: 0, y: 0, scale: 2 };
+    const visible = { x: 100, y: 100, width: 50, height: 50 };
+    expect(revealRect(viewport, visible, size)).toBe(viewport);
+    const outside = { x: 600, y: 100, width: 50, height: 50 };
+    expect(revealRect(viewport, outside, size)).toEqual({
+      x: 158,
+      y: 0,
+      scale: 2,
+    });
+    const below = { x: 100, y: 400, width: 50, height: 50 };
+    expect(revealRect(viewport, below, size).y).toBe(136);
+  });
+});
+
+it('finds the card at a point', () => {
+  expect(findCardAt(EXAMPLE_LAYOUT, { x: 300, y: 300 })?.personId).toBe(
+    'center'
+  );
+  expect(findCardAt(EXAMPLE_LAYOUT, { x: 10, y: 10 })).toBeUndefined();
+});
