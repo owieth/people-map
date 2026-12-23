@@ -112,6 +112,8 @@ for (const subject of REQUIRED_NAMES) {
       test(`cleared ${how}, comes back with one undo`, async ({ page }) => {
         await clear(page);
         await undo(page).click();
+        await expect(field(page)).toHaveValue(name);
+        await expectEdit(page, true);
         await expect(field(page)).toBeFocused();
         await expectNoStep(page);
       });
@@ -148,6 +150,39 @@ for (const subject of REQUIRED_NAMES) {
     }
   });
 }
+
+test('the Back button does not keep half a title', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open the sample map' }).click();
+  const title = page.getByLabel('Map title');
+  await title.focus();
+  await page.keyboard.press('End');
+  for (let left = 'Clara’s people'.length; left > 0; left -= 1)
+    await page.keyboard.press('Backspace');
+  await expect(title).toHaveAccessibleDescription('A map needs a title.');
+  await page.goBack();
+  await expect(
+    page.getByRole('link', { name: 'Clara’s people', exact: true })
+  ).toBeVisible();
+});
+
+test('an incomplete birthday is explained when the list had no focus', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open the sample map' }).click();
+  await openPeter(page);
+  const birthday = panel(page).getByRole('group', { name: 'Birthday' });
+  const month = birthday.getByLabel('Month');
+  await month.evaluate((list: HTMLSelectElement) => {
+    list.value = '';
+    list.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(month).toBeFocused();
+  await panel(page).getByLabel('Job').fill('Pilot');
+  await expect(birthday.getByRole('alert')).toContainText('a day and a month');
+  await expect(month).toHaveValue('');
+});
 
 test('undo takes back a date that does not exist, not the edit before it', async ({
   page,
