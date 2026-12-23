@@ -167,10 +167,15 @@ function connectSiblings(
       for (const [id, group] of groupOf)
         if (group === old) groupOf.set(id, kept);
     };
-    for (const { row: targetRow, targets } of parentConnections) {
-      const [first] = targets;
-      if (targetRow !== row || first === undefined) continue;
-      for (const target of targets) merge(target, first);
+    const childOf = new Map<PersonId, PersonId>();
+    for (const connection of parentConnections) {
+      if (connection.row !== row) continue;
+      for (const parent of connection.sources.flat()) {
+        for (const child of connection.targets) {
+          merge(child, childOf.get(parent) ?? child);
+          childOf.set(parent, child);
+        }
+      }
     }
     const byParents = new Map(groupOf);
     const missing = links.filter(
