@@ -15,6 +15,8 @@ export interface TextFieldProps extends Omit<
   readonly description?: ReactNode;
   /** Only for an invalid value. Focus the field when it appears, so it is announced. */
   readonly error?: string;
+  /** Marks the field when the message stands elsewhere. */
+  readonly invalid?: boolean;
   /** Several lines; Enter starts a new one. */
   readonly multiline?: boolean;
   readonly className?: string;
@@ -27,16 +29,14 @@ export function TextField({
   labelClassName,
   description,
   error,
+  invalid = error !== undefined,
   multiline = false,
   className,
   controlClassName,
   ...props
 }: TextFieldProps) {
   return (
-    <Field.Root
-      invalid={error !== undefined}
-      className={cn(FIELD_STYLES.root, className)}
-    >
+    <Field.Root invalid={invalid} className={cn(FIELD_STYLES.root, className)}>
       <Field.Label className={cn(FIELD_STYLES.label, labelClassName)}>
         {label}
       </Field.Label>

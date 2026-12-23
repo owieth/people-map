@@ -9,6 +9,8 @@ export interface SelectFieldProps<Value extends string> {
   readonly label: ReactNode;
   readonly labelClassName?: string;
   readonly description?: ReactNode;
+  /** Marks the field when the message stands elsewhere. */
+  readonly invalid?: boolean;
   readonly value: Value;
   readonly options: readonly {
     readonly value: Value;
@@ -23,6 +25,7 @@ export function SelectField<Value extends string>({
   label,
   labelClassName,
   description,
+  invalid,
   value,
   options,
   onChange,
@@ -34,7 +37,7 @@ export function SelectField<Value extends string>({
   }
 
   return (
-    <Field.Root className={cn(FIELD_STYLES.root, className)}>
+    <Field.Root invalid={invalid} className={cn(FIELD_STYLES.root, className)}>
       <Field.Label className={cn(FIELD_STYLES.label, labelClassName)}>
         {label}
       </Field.Label>
