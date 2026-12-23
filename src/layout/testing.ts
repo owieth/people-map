@@ -269,13 +269,13 @@ export function findWrongLines(
     }
     if (joined.size !== parts.length) problems.push(`${id} is broken.`);
 
-    const people = [
+    const people = new Set([
       ...sources.flatMap(source => (source.length === 1 ? source : [])),
       ...targets,
-    ];
+    ]);
     for (const [person, rect] of rectOf) {
       const isJoined = parts.some(part => touches(part, rect));
-      if (isJoined !== people.includes(person)) {
+      if (isJoined !== people.has(person)) {
         problems.push(
           `${id} ${isJoined ? 'touches' : 'does not reach'} ${person}.`
         );
