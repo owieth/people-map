@@ -75,8 +75,59 @@ test('a text field keeps its own undo', async ({ page }) => {
   await page.keyboard.type('!');
   await page.keyboard.press('ControlOrMeta+z');
   await expect(title(page)).toBeFocused();
+  await expect(title(page)).toHaveValue('Family');
   // The app's own undo would offer a redo.
   await expect(redo(page)).toBeDisabled();
+  await undo(page).click();
+  await expect(title(page)).toHaveValue('Robin’s map');
+});
+
+test('clearing the title letter by letter keeps the old one', async ({
+  page,
+}) => {
+  await title(page).focus();
+  await page.keyboard.press('End');
+  for (let left = 'Robin’s map'.length; left > 0; left -= 1)
+    await page.keyboard.press('Backspace');
+  await expect(title(page)).toHaveAccessibleDescription('A map needs a title.');
+  await title(page).blur();
+  await expect(title(page)).toHaveValue('Robin’s map');
+  await expect(undo(page)).toBeDisabled();
+});
+
+test('the Back button keeps edits that could not be saved', async ({
+  page,
+}) => {
+  const freeStorage = await fillStorage(page);
+  await typeTitle(page, 'Family');
+  await expect(saveState(page)).toHaveText('Not saved');
+  await page.goBack();
+  await expect(mapLink(page, 'Robin’s map')).toBeVisible();
+  await page.goForward();
+  await expect(title(page)).toHaveValue('Family');
+  await expect(saveState(page)).toHaveText('Not saved');
+  await expect(undo(page)).toBeEnabled();
+  await freeStorage();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(saveState(page)).toHaveText('Saved');
+  await expect(page.getByRole('main', { name: 'Map' })).toBeFocused();
+});
+
+test('leaving asks at once when the save fails', async ({ page }) => {
+  await fillStorage(page);
+  await typeTitle(page, 'Family');
+  const leave = page.getByRole('link', { name: 'All maps' });
+  await leave.click();
+  const dialog = page.getByRole('alertdialog', {
+    name: 'Leave without saving?',
+  });
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(leave).toBeFocused();
+  await leave.click();
+  await dialog.getByRole('button', { name: 'Leave' }).click();
+  await mapLink(page, 'Robin’s map').click();
+  await expect(title(page)).toHaveValue('Robin’s map');
+  await expect(saveState(page)).toHaveText('Saved');
 });
 
 test('an empty title is explained and never saved', async ({ page }) => {
@@ -99,7 +150,7 @@ test('full storage is shown until the edit is saved', async ({ page }) => {
   await expect(problem).toContainText('Your latest changes are not saved.');
   await expect(saveState(page)).toHaveText('Not saved');
 
-  await page.getByRole('button', { name: 'All maps' }).click();
+  await page.getByRole('link', { name: 'All maps' }).click();
   const dialog = page.getByRole('alertdialog', {
     name: 'Leave without saving?',
   });
