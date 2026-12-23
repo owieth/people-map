@@ -41,7 +41,7 @@ export function MapCanvas() {
         }
         onSelectPerson={selectPerson}
         onDropFiles={requestPhoto}
-        overlay={<AddPeopleOverlay />}
+        overlay={<AddPeopleOverlay layout={layout} />}
         notice={<LayoutNotice layout={layout} />}
       />
     </>
