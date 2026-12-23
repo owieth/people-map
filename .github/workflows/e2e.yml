@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # What the README promises for a new copy: after the install, `pnpm dev` is
-  # enough. No build here, or a missing file would go unnoticed.
+  # In a new copy, `pnpm dev` is enough after the install. No build here, or a
+  # missing file would go unnoticed.
   clean-clone:
     runs-on: ubuntu-latest
     timeout-minutes: 10
