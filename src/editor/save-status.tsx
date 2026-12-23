@@ -12,7 +12,7 @@ export function SaveState() {
   return (
     <p
       data-testid="save-state"
-      className="text-sm whitespace-nowrap text-ink-muted"
+      className="text-sm whitespace-nowrap text-ink-muted max-sm:sr-only"
     >
       {LABELS[state]}
     </p>
