@@ -59,6 +59,14 @@ test('typing is one undo step, by button and by keyboard', async ({ page }) => {
   await expect(title(page)).toHaveValue('Family');
 });
 
+test('opening a map moves the focus and names the tab', async ({ page }) => {
+  await expect(page.getByRole('main', { name: 'Map' })).toBeFocused();
+  await expect(page).toHaveTitle('Robin’s map – People Map');
+  await page.getByRole('link', { name: 'All maps' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(page).toHaveTitle('People Map');
+});
+
 test('a text field keeps its own undo', async ({ page }) => {
   await typeTitle(page, 'Family');
   await title(page).blur();

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { APP_NAME } from '@/config';
 import { LIMITS, renameMap } from '@/model';
 import { TextField } from '@/ui';
 import { useEditorState, useEditorStore } from './editor-context';
@@ -10,6 +11,13 @@ export function MapTitle() {
   const title = useEditorState(state => state.document.title);
   /** Only while the typed text is not a valid title. */
   const [invalidDraft, setInvalidDraft] = useState<string>();
+
+  useEffect(() => {
+    document.title = `${title} – ${APP_NAME}`;
+    return () => {
+      document.title = APP_NAME;
+    };
+  }, [title]);
 
   function change(text: string) {
     const problem = store.edit(map => renameMap(map, text), { field: 'title' });

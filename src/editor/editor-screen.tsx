@@ -6,6 +6,7 @@ import type { MapId } from '@/model';
 import { type StorageError, storageErrorText } from '@/storage';
 import { DetailsPanel } from './details/details-panel';
 import { EditorContext } from './editor-context';
+import { focusWhenShown } from './focus-when-shown';
 import { LeaveLink } from './leave-link';
 import { MapCanvas } from './map-canvas';
 import { MapTitle } from './map-title';
@@ -53,7 +54,12 @@ function OpenEditor({
         </header>
         <SaveProblem onReload={onReload} />
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          <main className="relative min-h-0 min-w-0 flex-1 overflow-auto">
+          <main
+            ref={focusWhenShown}
+            tabIndex={-1}
+            aria-label="Map"
+            className="relative min-h-0 min-w-0 flex-1 overflow-auto focus:outline-none"
+          >
             <MapCanvas />
           </main>
           <DetailsPanel />
@@ -67,7 +73,11 @@ function OpenEditor({
 function MapNotOpened({ error }: { readonly error: StorageError }) {
   return (
     <main className="mx-auto flex max-w-xl flex-col items-start gap-6 px-6 py-12 sm:py-20">
-      <h1 className="font-serif text-3xl font-semibold text-balance">
+      <h1
+        ref={focusWhenShown}
+        tabIndex={-1}
+        className="font-serif text-3xl font-semibold text-balance focus:outline-none"
+      >
         This map did not open
       </h1>
       <p role="alert" className="text-lg text-pretty">
