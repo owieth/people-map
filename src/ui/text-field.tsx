@@ -3,6 +3,7 @@
 import { Field } from '@base-ui/react/field';
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from './cn';
+import { FIELD_STYLES } from './field-styles';
 
 export interface TextFieldProps extends Omit<
   ComponentProps<typeof Field.Control>,
@@ -10,8 +11,12 @@ export interface TextFieldProps extends Omit<
 > {
   readonly label: ReactNode;
   readonly labelClassName?: string;
+  /** A short explanation under the field. */
+  readonly description?: ReactNode;
   /** Only for an invalid value. Focus the field when it appears, so it is announced. */
   readonly error?: string;
+  /** Several lines; Enter starts a new one. */
+  readonly multiline?: boolean;
   readonly className?: string;
   /** For the input itself. */
   readonly controlClassName?: string;
@@ -20,7 +25,9 @@ export interface TextFieldProps extends Omit<
 export function TextField({
   label,
   labelClassName,
+  description,
   error,
+  multiline = false,
   className,
   controlClassName,
   ...props
@@ -28,20 +35,27 @@ export function TextField({
   return (
     <Field.Root
       invalid={error !== undefined}
-      className={cn('flex min-w-0 flex-col gap-1.5', className)}
+      className={cn(FIELD_STYLES.root, className)}
     >
-      <Field.Label className={cn('text-sm font-semibold', labelClassName)}>
+      <Field.Label className={cn(FIELD_STYLES.label, labelClassName)}>
         {label}
       </Field.Label>
       <Field.Control
         autoComplete="off"
+        render={multiline ? <textarea rows={3} /> : undefined}
         className={cn(
-          'h-11 w-full rounded-md border border-line bg-card px-3 text-base text-ink placeholder:text-ink-muted focus:outline-2 focus:-outline-offset-1 focus:outline-accent data-invalid:border-danger',
+          FIELD_STYLES.control,
+          multiline && 'h-auto min-h-24 py-2',
           controlClassName
         )}
         {...props}
       />
-      <Field.Error match={error !== undefined} className="text-sm text-danger">
+      {description !== undefined && (
+        <Field.Description className={FIELD_STYLES.description}>
+          {description}
+        </Field.Description>
+      )}
+      <Field.Error match={error !== undefined} className={FIELD_STYLES.error}>
         {error}
       </Field.Error>
     </Field.Root>
