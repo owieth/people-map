@@ -8,6 +8,8 @@ export const test = base.extend<{ quietPage: void }>({
     async ({ page, baseURL }, use) => {
       const problems: string[] = [];
       page.on('console', message => {
+        // The trace recorder fetches the photos on the page for its snapshots.
+        if (message.text().startsWith("Connecting to 'blob:")) return;
         if (['error', 'warning'].includes(message.type()))
           problems.push(message.text());
       });
