@@ -1,6 +1,10 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { createSampleMap } from '../src/sample/sample-map';
 import { expect, test } from './test';
+
+const SAMPLE = createSampleMap('sample');
+const SAMPLE_PHOTOS = SAMPLE.people.filter(person => person.photoId).length;
 
 const mapLink = (page: Page, title: string) =>
   page.getByRole('link', { name: title, exact: true });
@@ -34,6 +38,36 @@ function countRecords(page: Page): Promise<number> {
   });
 }
 
+/** Decodes the stored bytes, so a damaged photo would fail. */
+function measureStoredPhotos(page: Page): Promise<number[]> {
+  return page.evaluate(async () => {
+    const photos = await new Promise<{ type: string; bytes: ArrayBuffer }[]>(
+      (resolve, reject) => {
+        const opening = indexedDB.open('people-map');
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const database = opening.result;
+          const reading = database
+            .transaction('photos')
+            .objectStore('photos')
+            .getAll();
+          reading.onerror = () => reject(reading.error);
+          reading.onsuccess = () => {
+            database.close();
+            resolve(reading.result);
+          };
+        };
+      }
+    );
+    return Promise.all(
+      photos.map(async ({ type, bytes }) => {
+        const image = await createImageBitmap(new Blob([bytes], { type }));
+        return image.width;
+      })
+    );
+  });
+}
+
 async function expectAccessible(page: Page): Promise<void> {
   const { violations } = await new AxeBuilder({ page })
     // Base UI gives these a button role on purpose, for VoiceOver in Safari.
@@ -59,6 +93,25 @@ test('typing a name and pressing Enter in an empty browser opens a new map', asy
   await page.getByRole('link', { name: 'All maps' }).click();
   await mapLink(page, 'Robin’s map').click();
   await expect(heading).toHaveText('Robin’s map');
+});
+
+test('the sample map opens and survives a reload with its photos', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open the sample map' }).click();
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText('Clara’s people');
+  expect(await countRecords(page)).toBe(1 + SAMPLE_PHOTOS);
+  await page.reload();
+  await expect(heading).toHaveText('Clara’s people');
+  expect(await countRecords(page)).toBe(1 + SAMPLE_PHOTOS);
+  expect(await measureStoredPhotos(page)).toEqual(
+    Array<number>(SAMPLE_PHOTOS).fill(512)
+  );
+
+  await page.goto('/');
+  await expect(page.getByText(`${SAMPLE.people.length} people`)).toBeVisible();
 });
 
 test('a map needs a name', async ({ page }) => {
