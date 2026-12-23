@@ -1,0 +1,103 @@
+# People Map: specification
+
+A website that runs locally and draws a printable one-page map of the people around one person. This file records the decisions that parallel work shares. The GitHub issues carry the detailed scope.
+
+## Scope
+
+**In:** several local maps; people, family links and groups with undo; photos with a quick crop; automatic layout; print/PDF on A4 and A3; PNG; project file export and import; a fictional sample; deleting all local data.
+
+**Out:** accounts, backend, deployment, installable app, sync, share links, collaboration, reminders, AI, contact import, genealogy formats, dark mode, manual card positioning, translations.
+
+## Fixed decisions
+
+- **Static export.** Client-side only: no API routes, server actions or environment variables. The editor loads in the browser only.
+- **No dynamic map route.** A static export cannot know local map ids, so the open map is a query parameter (`/?map=<id>`), never `/maps/[id]`.
+- **Port 3777, always.** Browser storage belongs to the exact address `http://localhost:3777`. A taken port is an error, never a reason to move.
+- **Nothing leaves the browser.** No third-party requests; fonts are self-hosted; Next.js telemetry is off.
+- **App name** lives only in `src/config.ts`.
+- **Project file** is one JSON file with photos as base64. No zip dependency.
+
+## Data model (`src/model`)
+
+`MapDocument` is plain JSON: `schemaVersion`, `id`, `title`, `centerPersonId`, `revision`, and lists of the records below. Records refer to each other by id. List order carries no meaning; `order` fields do.
+
+| Record | Fields |
+| --- | --- |
+| `Person` | `id`, `name`, `order`; optional `nickname`, `photoId`, `birthday` (`month`, `day`, optional `year`), `job`, `workplace`, `location`, `note`, `customLabel`, `deceased`, `gender` |
+| `ParentLink` | `parentId`, `childId`, type: biological, adoptive, step, unknown |
+| `PartnerLink` | two people, type: partner, married, separated, divorced, widowed |
+| `SiblingLink` | two people. Only for siblings whose shared parents are not on the map |
+| `Group` | `name`, type (friends, work, club, other), `order` |
+| `Membership` | `personId`, `groupId`, `primary` |
+
+- **Gender** (female, male, unspecified) is optional. "Maternal grandmother" cannot be derived from links alone. "+ Mother" and "+ Father" set it; without it labels are neutral ("Grandparent", "Sibling").
+- **Rules:** no self links, ancestor cycles or duplicate links; exactly one primary group for a person who has groups; the centre person cannot be removed; birthdays are real dates (29 February without a year is valid).
+- **Operations** are pure: document and ids in, new document out, `ModelError` when a rule is broken. Callers create the ids. Removing a person removes their links and memberships.
+- **Revision** belongs to storage, which raises it on each save and rejects a stale one. Operations and undo never change it.
+- **Untrusted input** goes through one function: migrate by `schemaVersion`, validate the shape, then check the rules.
+
+## Layout (`src/layout`)
+
+A pure function of document, labels, page, visible details and text measurer. No DOM, clock, randomness or physics. Units are points (1/72 inch), so 7 pt in the layout is 7 pt on paper.
+
+1. **Place** each person once. Family goes in the tree; other relatives in "More family"; everyone else in their primary group; people with neither in "Others". Sort by `order`, then id.
+2. **Tree rows:** grandparents (father's side left, mother's side right), parents, then siblings, centre person (largest card) and partner, then children. The partner's parents and siblings form a small tree on the partner's side.
+3. **Connect** relatives with horizontal and vertical segments in the gaps between cards.
+4. **Cluster** groups around the tree as labelled blocks, without lines.
+5. **Fit:** shrink names to 9 pt, then drop details one at a time (birthday, other groups, location, workplace, job, nickname), then shrink to 7 pt. If it still does not fit, return a layout larger than the page, without overlaps, plus a warning that suggests landscape, A3 or hiding details.
+
+**Text measurement** uses an advance-width table generated from the self-hosted font files, so Node and every browser agree. The result holds final positions and wrapped text lines; the renderer only draws them.
+
+## File structure
+
+Each folder has one owner at a time and exports through its `index.ts`. Unit tests sit next to the code; browser tests are in `e2e/`.
+
+| Folder | Contents | May import | Issues |
+| --- | --- | --- | --- |
+| `src/model` | types, validation, operations | nothing (zod only) | #3 |
+| `src/relationships` | labels from links | model | #6 |
+| `src/layout` | layout contract, tree, clusters, fitting | model, relationships (types) | #3, #8, #9 |
+| `src/storage` | IndexedDB, autosave | model | #4 |
+| `src/sample` | sample map, avatars, test fixtures | model | #7 |
+| `src/project-file` | project file export and import | model, storage | #17 |
+| `src/map-view` | SVG renderer, zoom and pan | model, layout | #10 |
+| `src/output` | print and PNG | map-view, layout | #15, #16 |
+| `src/photos` | drop, crop, re-encode | model, storage | #14 |
+| `src/editor` | store, undo, "+" buttons, details panel | all of the above | #11 to #13 |
+| `src/start` | start screen, map list | model, storage, sample | #5 |
+| `src/ui` | shared primitives, `cn` | nothing | all |
+| `src/app` | routes, global styles, fonts | everything | #2 |
+
+`model`, `relationships` and `layout` are type-checked without DOM types and must not import React.
+
+## Dependencies
+
+Exact versions only. All are installed in #2, so parallel branches do not touch the lockfile.
+
+| Package | Why |
+| --- | --- |
+| next, react, react-dom, tailwindcss | the stack |
+| @base-ui/react | accessible dialogs, menus and fields |
+| idb | promises and types for IndexedDB |
+| zod | validation of untrusted files and records |
+| clsx, tailwind-merge | the `cn` class name helper |
+| lucide-react | one consistent icon set, bundled locally |
+| vitest, fake-indexeddb | logic and storage tests in Node |
+| @playwright/test, @axe-core/playwright | browser flows and accessibility checks |
+| fontkit | generates the advance-width table |
+| pdfjs-dist | checks page count, size and fonts of printed PDFs |
+
+## Milestones
+
+M0 spec (#1) → M1 foundation (#2 to #5, #7) → M2 layout (#6, #8 to #10) → M3 editing (#11 to #13) → M4 photos (#14) → M5 output (#15 to #17) → M6 polish (#18 to #21).
+
+## Open questions and defaults
+
+| Question | Default |
+| --- | --- |
+| Siblings without known parents? | `SiblingLink`; parent links win once parents are added |
+| Someone with no family link and no group? | An "Others" cluster |
+| Birthday with only a year? | Not supported; it can go in the note |
+| Default paper? | A3 landscape for the sample, A4 landscape for new maps |
+| Which fonts? | Source Serif 4 for names, Source Sans 3 for the rest: readable at 7 pt, wide language coverage, open licence |
+| Which browsers? | Current Chromium and Safari are tested; Firefox should work |
