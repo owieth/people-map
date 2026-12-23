@@ -54,12 +54,12 @@ function OpenEditor({
           </div>
           <SaveState />
           {/* A row of its own until there is room for the title next to it. */}
-          <div className="flex basis-full items-center gap-1 sm:gap-3 lg:basis-auto">
+          <div className="flex basis-full flex-wrap items-center gap-1 sm:gap-3 lg:basis-auto">
             <GroupsButton />
             <div
               role="group"
               aria-label="Save and print"
-              className="flex items-center gap-1 sm:gap-3"
+              className="flex flex-wrap items-center gap-1 sm:gap-3"
             >
               <FileControl />
               <OutputControl />
