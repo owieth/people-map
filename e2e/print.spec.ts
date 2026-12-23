@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { layoutMap, textMeasurer } from '../src/layout';
 import { deriveRelationshipLabels } from '../src/relationships';
+import { createLongRow } from '../src/layout/testing';
 import { FIXTURES } from '../src/sample/fixtures';
 import { createSampleMap } from '../src/sample/sample-map';
 import { openDocument, openSample } from './open-map';
@@ -101,11 +102,42 @@ test.describe('as a PDF', () => {
       ],
     });
     await openDialog(page);
-    await expect(page.getByText('It is made smaller to fit')).toBeVisible();
+    await expect(page.getByRole('dialog')).toContainText(
+      'Printed names would be smaller than 7 pt'
+    );
     const { text } = expectOnePage(await print(page), 297, 210);
     expect(text).toContain('Extra 0');
     expect(text).toContain('Extra 59');
   });
+});
+
+test('the dialog offers what makes a map fit that is too large', async ({
+  page,
+  browserName,
+}) => {
+  const map = createLongRow(8);
+  await openDocument(page, map);
+  await openDialog(page);
+  const status = page.getByRole('dialog').getByRole('status');
+  await expect(status).toContainText(
+    'Printed names would be smaller than 7 pt'
+  );
+  await expect(status.getByRole('button')).toHaveText([
+    'Turn the page sideways',
+    'Use A3 paper',
+  ]);
+  await status.getByRole('button', { name: 'Turn the page sideways' }).click();
+  await expect(page.getByRole('radio', { name: 'Landscape' })).toBeChecked();
+  await expect(status).toHaveText('Everything fits on the page now.');
+  await expect(status).toBeFocused();
+  if (browserName !== 'chromium') return;
+  const [sheet] = await print(page);
+  const words = new Set(map.people.flatMap(({ name }) => name.split(' ')));
+  const names = sheet.pieces.filter(({ text }) =>
+    text.split(' ').every(word => words.has(word))
+  );
+  expect(names).toHaveLength(map.people.length);
+  expect(Math.min(...names.map(({ size }) => size))).toBeGreaterThan(6.99);
 });
 
 test('the dialog changes the page and prints what it shows', async ({

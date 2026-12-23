@@ -587,6 +587,129 @@ export function createRandomMap(
   };
 }
 
+/**
+ * Families that need much width: the parents have parted and found new partners,
+ * the centre person has a former and a current partner, and that partner has
+ * several siblings. Everyone may have children, and there can be groups.
+ */
+export function createWideFamily(seed: number): MapDocument {
+  const random = createRandom(seed);
+  const { people, add } = createPeople(random);
+  const parentLinks: ParentLink[] = [];
+  const partnerLinks: PartnerLink[] = [];
+  const addChild = (parents: readonly string[], childId = add()) => {
+    for (const parentId of parents) {
+      const id = `parent-${parentId}-${childId}`;
+      parentLinks.push({ id, parentId, childId, type: 'biological' });
+    }
+  };
+  const addChildren = (
+    parents: readonly string[],
+    from: number,
+    to: number
+  ) => {
+    for (let count = random.integer(from, to); count > 0; count -= 1)
+      addChild(parents);
+  };
+  const pair = (a: string, b: string, type: PartnerLinkType) => {
+    partnerLinks.push({ id: `partner-${a}-${b}`, personIds: [a, b], type });
+  };
+
+  const center = add();
+  const [father, mother] = [add('male'), add('female')];
+  pair(father, mother, 'divorced');
+  addChild([father, mother], center);
+  addChildren([father, mother], 0, 3);
+  for (const parent of [father, mother]) {
+    const newPartner = add();
+    pair(parent, newPartner, 'married');
+    addChildren([parent, newPartner], 1, 3);
+    if (random.chance(0.4)) addChildren([newPartner], 1, 2);
+    if (random.chance(0.4)) {
+      const grandparents = [add('male'), add('female')] as const;
+      pair(...grandparents, 'married');
+      addChild(grandparents, parent);
+    }
+  }
+
+  const [former, partner] = [add(), add()];
+  pair(center, former, 'divorced');
+  pair(center, partner, 'married');
+  addChildren([center, former], 0, 2);
+  addChildren([center, partner], 0, 3);
+  const inLaws = [add('male'), add('female')] as const;
+  pair(...inLaws, 'married');
+  addChild(inLaws, partner);
+  addChildren(inLaws, 2, 5);
+
+  const groups: Group[] = [];
+  const memberships: Membership[] = [];
+  for (let count = random.integer(0, 3); count > 0; count -= 1) {
+    const groupId = `g${groups.length}`;
+    groups.push({
+      id: groupId,
+      name: random.pick(['University friends', 'Work', 'Choir', 'Chess club']),
+      type: 'friends',
+      order: groups.length,
+    });
+    for (let size = random.integer(1, 7); size > 0; size -= 1)
+      memberships.push({ personId: add(), groupId, primary: true });
+  }
+
+  return {
+    schemaVersion: 1,
+    id: `wide-${seed}`,
+    title: `Wide family ${seed}`,
+    centerPersonId: center,
+    revision: 0,
+    page: {
+      paper: 'a4',
+      orientation: 'portrait',
+      visibleDetails: DETAIL_KEYS,
+    },
+    people,
+    parentLinks,
+    partnerLinks,
+    siblingLinks: [],
+    groups,
+    memberships,
+  };
+}
+
+/** One long row that cannot be stacked: someone with many former partners. */
+export function createLongRow(
+  partnerCount: number,
+  page: MapDocument['page'] = {
+    paper: 'a4',
+    orientation: 'portrait',
+    visibleDetails: [],
+  }
+): MapDocument {
+  const partnerIds = Array.from({ length: partnerCount }, (_, i) => `p${i}`);
+  return {
+    schemaVersion: 1,
+    id: 'long-row',
+    title: 'Long row',
+    centerPersonId: 'center',
+    revision: 0,
+    page,
+    people: ['center', ...partnerIds].map((id, order) => ({
+      id,
+      name: `Robin Hale ${order}`,
+      order,
+    })),
+    parentLinks: [],
+    partnerLinks: partnerIds.map(id => ({
+      id: `partner-${id}`,
+      personIds: ['center', id],
+      type: 'divorced',
+    })),
+    siblingLinks: [],
+    groups: [],
+    memberships: [],
+  };
+}
+
 /** The same map with every stored list, and the ends of every pair, in another order. */
 export function shuffleMap(document: MapDocument, seed: number): MapDocument {
   const random = createRandom(seed);

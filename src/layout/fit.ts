@@ -15,6 +15,7 @@ import { createFamilyTree } from './family-tree';
 import { planGroups } from './groups';
 import { createPage, MIN_NAME_SIZE } from './page-size';
 import { createScale, enlargeCard, type Scale } from './scale';
+import { measureStacking } from './tree-columns';
 import { layoutTree, type TreeLayout } from './tree-layout';
 import type { LayoutInput, Page } from './types';
 
@@ -27,6 +28,8 @@ const SHORTENED_NAME_LINES = [3, 2];
 const MAX_STACK_SIZE = 8;
 /** Share of the name size worth giving up for siblings side by side. */
 const UNSTACKED_SIZE = 0.75;
+/** Growth of the name size that makes up for a tree that is harder to read. */
+const MERGED_GAIN = 1.25;
 /** How much the space grows per try when the map is larger than the page. */
 const EXCESS_STEP = 1.05;
 /** From loose to tight; the loosest that fits wins. */
@@ -49,6 +52,20 @@ interface Step {
   /** Unset while every name is in full. */
   readonly maxNameLines?: number;
 }
+
+/** Ways to make the tree narrower and taller. */
+interface Shape {
+  readonly isMerged: boolean;
+  readonly cardWidth: number;
+}
+
+const PLAIN: Shape = { isMerged: false, cardWidth: 1 };
+const MERGED: Shape = { isMerged: true, cardWidth: 1 };
+/** Only when the map does not fit otherwise. */
+const NARROW: readonly Shape[] = [0.85, 0.75].map(cardWidth => ({
+  isMerged: true,
+  cardWidth,
+}));
 
 interface Drawing {
   /** The most cards on top of each other in the tree. */
@@ -89,6 +106,15 @@ function listSteps(
   ];
 }
 
+/** Larger names are not worth the details they would cost. */
+function isWorthMerging(plain: Step, merged: Step): boolean {
+  const saved = plain.dropped.length - merged.dropped.length;
+  return (
+    saved > 0 ||
+    (saved === 0 && merged.nameSize >= plain.nameSize * MERGED_GAIN)
+  );
+}
+
 /** The first success, when everything after it would succeed too. */
 function findFirst<T, Result>(
   items: readonly T[],
@@ -124,6 +150,9 @@ export function createFitter({
   const family = createFamilyIndex(document);
   const tree = createFamilyTree(document, family);
   const connections = connectFamily(document, family, tree);
+  const plainStacking = measureStacking(tree, connections, false);
+  const mergedStacking = measureStacking(tree, connections, true);
+  const isMergeable = mergedStacking.columnCount < plainStacking.columnCount;
   const { clusters, otherGroups } = planGroups(document, tree);
   const groupsOf = (id: PersonId) => otherGroups.get(id) ?? [];
   /** Details nobody has make no room, so dropping them is pointless. */
@@ -164,26 +193,42 @@ export function createFitter({
       ...cluster,
       cards: people.flatMap(({ id }) => cards.get(id) ?? []),
     }));
-    const trees = new Map<number, TreeLayout>();
-    /** The tree does not depend on the page, so it is drawn once. */
-    function drawTree(stackSize: number, maxWidth: number) {
-      const known = trees.get(stackSize);
-      if (known) return known;
+    const trees = new Map<
+      string,
+      { readonly tree: TreeLayout; readonly maxWidth: number }
+    >();
+    /** Pages with enough room for the tree share one drawing. */
+    function drawTree(stackSize: number, isMerged: boolean, maxWidth: number) {
+      const key = `${stackSize} ${isMerged}`;
+      const known = trees.get(key);
+      if (
+        known &&
+        (known.maxWidth === maxWidth ||
+          known.tree.naturalWidth <= Math.min(known.maxWidth, maxWidth))
+      )
+        return known.tree;
       const drawn = layoutTree({
         tree,
         connections,
         cards,
         scale,
         stackSize,
+        isMerged,
         maxWidth,
       });
-      if (drawn) trees.set(stackSize, drawn);
+      if (drawn) trees.set(key, { tree: drawn, maxWidth });
       return drawn;
     }
 
-    return (available: Size, maxStackSize: number): Drawing | undefined => {
-      for (let stackSize = 1; stackSize <= maxStackSize; stackSize += 1) {
-        const treeLayout = drawTree(stackSize, available.width);
+    function drawMap(
+      available: Size,
+      maxStackSize: number,
+      isMerged: boolean
+    ): Drawing | undefined {
+      const { tallest } = isMerged ? mergedStacking : plainStacking;
+      const highest = Math.min(maxStackSize, tallest);
+      for (let stackSize = 1; stackSize <= highest; stackSize += 1) {
+        const treeLayout = drawTree(stackSize, isMerged, available.width);
         if (!treeLayout) continue;
         const arrangement = arrange({
           tree: treeLayout,
@@ -193,24 +238,39 @@ export function createFitter({
           available,
         });
         if (arrangement) return { stackSize, tree: treeLayout, arrangement };
-        // Without anyone left to stack, higher stacks change nothing.
-        if (treeLayout.tallestStack < stackSize) break;
       }
       return undefined;
-    };
+    }
+
+    /** Whether the tree is wider than this without stacks. */
+    function isTooWide(maxWidth: number): boolean {
+      return !drawTree(1, false, maxWidth);
+    }
+
+    return { drawMap, isTooWide };
   }
 
   type Plan = ReturnType<typeof createPlan>;
   const plans = new Map<string, Plan>();
   function planFor(
     { nameSize, maxNameLines }: Step,
-    air: number,
+    { air, cardWidth }: { air: number; cardWidth: number },
     details: readonly DetailKey[]
   ): Plan {
-    const key = [nameSize, maxNameLines, air, ...details.toSorted()].join();
+    const key = [
+      nameSize,
+      maxNameLines,
+      air,
+      cardWidth,
+      ...details.toSorted(),
+    ].join();
     const plan =
       plans.get(key) ??
-      createPlan(createScale(nameSize, air), new Set(details), maxNameLines);
+      createPlan(
+        createScale(nameSize, { air, cardWidth }),
+        new Set(details),
+        maxNameLines
+      );
     plans.set(key, plan);
     return plan;
   }
@@ -223,23 +283,36 @@ export function createFitter({
     );
     const droppable = DROP_ORDER.filter(key => visible.includes(key));
     const steps = listSteps(settings.paper, droppable);
+    const tightest = { nameSize: MIN_NAME_SIZE, dropped: droppable };
     const draw = (
       step: Step,
       {
         available = printable,
         air = 1,
         maxStackSize = MAX_STACK_SIZE,
-      }: { available?: Size; air?: number; maxStackSize?: number } = {}
+        shape: { isMerged, cardWidth } = PLAIN,
+      }: {
+        available?: Size;
+        air?: number;
+        maxStackSize?: number;
+        shape?: Shape;
+      } = {}
     ) => {
       const hidden = new Set(step.dropped);
       const details = visible.filter(key => !hidden.has(key));
-      return planFor(step, air, details)(available, maxStackSize);
+      return planFor(step, { air, cardWidth }, details).drawMap(
+        available,
+        maxStackSize,
+        isMerged
+      );
     };
 
-    const attempts = (options?: Parameters<typeof draw>[1]) => (step: Step) => {
-      const drawing = draw(step, options);
-      return drawing && { step, drawing };
-    };
+    const attempts =
+      (options: NonNullable<Parameters<typeof draw>[1]> = {}) =>
+      (step: Step) => {
+        const drawing = draw(step, options);
+        return drawing && { step, drawing, shape: options.shape ?? PLAIN };
+      };
     type Attempt = NonNullable<ReturnType<ReturnType<typeof attempts>>>;
 
     /**
@@ -254,7 +327,7 @@ export function createFitter({
       ) {
         const { dropped } = current.step;
         const step = { ...current.step, dropped: dropped.slice(0, -1) };
-        const restored = attempts({ available })(step);
+        const restored = attempts({ available, shape: current.shape })(step);
         if (!restored) break;
         current = restored;
       }
@@ -276,12 +349,52 @@ export function createFitter({
       return findFirst(flatSteps, attempts({ maxStackSize: 1 })) ?? attempt;
     }
 
-    function loosen({ step, drawing }: Attempt): Attempt {
+    function loosen(attempt: Attempt): Attempt {
+      const { step, drawing, shape } = attempt;
+      const maxStackSize = drawing.stackSize;
       for (const air of AIR) {
-        const looser = draw(step, { air, maxStackSize: drawing.stackSize });
-        if (looser) return { step, drawing: looser };
+        const looser = draw(step, { air, maxStackSize, shape });
+        if (looser) return { step, drawing: looser, shape };
       }
-      return { step, drawing };
+      return attempt;
+    }
+
+    /** Uses the height of the page when its width keeps the names small. */
+    function findLargest(): Attempt | undefined {
+      const find = (shape: Shape) => {
+        const attempt = findFirst(steps, attempts({ shape }));
+        return attempt && restoreDetails(attempt, printable);
+      };
+      const plain = find(PLAIN);
+      const merged = isMergeable ? find(MERGED) : undefined;
+      if (plain && merged) {
+        return isWorthMerging(plain.step, merged.step) ? merged : plain;
+      }
+      return plain ?? merged ?? findFirst(listNarrowShapes(), find);
+    }
+
+    /** Narrow cards only help when the width of the tree is a problem. */
+    function listNarrowShapes(): readonly Shape[] {
+      const hidden = new Set(droppable);
+      const details = visible.filter(key => !hidden.has(key));
+      const plan = planFor(tightest, { air: 1, cardWidth: 1 }, details);
+      return plan.isTooWide(printable.width) ? NARROW : [];
+    }
+
+    /** From easy to read to narrow. */
+    function listShapes(): readonly Shape[] {
+      return [PLAIN, ...(isMergeable ? [MERGED] : []), ...listNarrowShapes()];
+    }
+
+    /** Cut names do not always need less room, so they are tried one by one. */
+    function cutNames(): Attempt | undefined {
+      for (const maxNameLines of SHORTENED_NAME_LINES) {
+        for (const shape of listShapes()) {
+          const attempt = attempts({ shape })({ ...tightest, maxNameLines });
+          if (attempt) return attempt;
+        }
+      }
+      return undefined;
     }
 
     const describe = ({ step, drawing }: Attempt, excess: number): Fit => ({
@@ -291,27 +404,21 @@ export function createFitter({
       drawing,
     });
 
-    const tightest = { nameSize: MIN_NAME_SIZE, dropped: droppable };
-    /** Cut names do not always need less room, so they are tried one by one. */
-    function cutNames(): Attempt | undefined {
-      for (const maxNameLines of SHORTENED_NAME_LINES) {
-        const attempt = attempts()({ ...tightest, maxNameLines });
-        if (attempt) return attempt;
-      }
-      return undefined;
-    }
-
-    const largest = findFirst(steps, attempts()) ?? cutNames();
+    const largest = findLargest() ?? cutNames();
     if (largest) {
-      return describe(loosen(unstack(restoreDetails(largest, printable))), 1);
+      return describe(loosen(unstack(largest)), 1);
     }
+    const shapes = listShapes();
     for (let excess = EXCESS_STEP; ; excess *= EXCESS_STEP) {
       const available = {
         width: printable.width * excess,
         height: printable.height * excess,
       };
-      const attempt = attempts({ available })(tightest);
-      if (attempt) return describe(restoreDetails(attempt, available), excess);
+      for (const shape of shapes) {
+        const attempt = attempts({ available, shape })(tightest);
+        if (!attempt) continue;
+        return describe(restoreDetails(attempt, available), excess);
+      }
     }
   }
 

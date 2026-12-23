@@ -51,7 +51,8 @@ export function MapCanvas() {
 function LayoutNotice({ layout }: { readonly layout: LayoutResult }) {
   const store = useEditorStore();
   const [dismissedText, setDismissedText] = useState<string>();
-  const { text, action } = readLayoutNotice(layout) ?? {};
+  const { text, actions } = readLayoutNotice(layout) ?? {};
+  const action = actions?.[0];
   const hasSelection = useEditorState(state => state.selection !== null);
   const isShown = text !== undefined && text !== dismissedText;
   return (

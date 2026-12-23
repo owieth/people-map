@@ -100,9 +100,13 @@ export function OutputDialog({
         attributes={attributes}
       >
         <PageFields page={page} onPageChange={onPageChange} />
-        <p role="status" className="text-sm text-pretty empty:-mt-4">
+        <div
+          role="status"
+          tabIndex={-1}
+          className="text-sm text-pretty outline-none empty:-mt-4"
+        >
           {notice}
-        </p>
+        </div>
         <div className="flex flex-col gap-3 text-pretty text-ink-muted">
           <p>
             In the print window, choose{' '}

@@ -3,12 +3,21 @@ import type { Connection } from './connections';
 import type { FamilyTree } from './family-tree';
 import type { Scale } from './scale';
 
-/** One card, or a stack of cards along a line on their left. */
-export interface Column {
+/** Cards on top of each other that hang on the same line. */
+interface Stack {
   readonly personIds: readonly PersonId[];
+  /** Where their line runs, measured from the left edge of the column. */
+  readonly lineX: number;
+}
+
+/** One card, or stacks of cards along lines on their left. */
+export interface Column {
+  /** From top to bottom. */
+  readonly personIds: readonly PersonId[];
+  readonly stacks: readonly Stack[];
   readonly branch: string;
   readonly width: number;
-  /** Room for the line of a stack, left of its cards. */
+  /** Room for the lines of the stacks, left of their cards. */
   readonly inset: number;
 }
 
@@ -28,6 +37,8 @@ interface ColumnOptions {
   readonly scale: Scale;
   /** The most cards on top of each other. */
   readonly stackSize: number;
+  /** Whether siblings with different parents may share a column. */
+  readonly isMerged?: boolean;
 }
 
 /** The only line of someone who is just a child or sibling; others never stack. */
@@ -50,6 +61,7 @@ function findStackKeys(
 
 function splitEvenly<T>(items: readonly T[], size: number): readonly T[][] {
   const count = Math.ceil(items.length / size);
+  if (count <= 1) return [[...items]];
   return Array.from({ length: count }, (_, index) =>
     items.slice(
       Math.ceil((index * items.length) / count),
@@ -58,33 +70,110 @@ function splitEvenly<T>(items: readonly T[], size: number): readonly T[][] {
   );
 }
 
+interface Run {
+  /** The line everyone hangs on; unset for someone who cannot stack. */
+  readonly key: string | undefined;
+  readonly branch: string;
+  readonly ids: readonly PersonId[];
+}
+
+/** Neighbours who hang on the same line, at most `stackSize` together. */
+function createRuns(
+  row: FamilyTree['rows'][number],
+  stackKeys: ReadonlyMap<PersonId, string>,
+  stackSize: number
+): readonly Run[] {
+  const runs: { key: string | undefined; branch: string; ids: PersonId[] }[] =
+    [];
+  for (const { person, branch } of row) {
+    const key = stackKeys.get(person.id);
+    const last = runs.at(-1);
+    if (last && key !== undefined && last.key === key) last.ids.push(person.id);
+    else runs.push({ key, branch, ids: [person.id] });
+  }
+  return runs.flatMap(run =>
+    splitEvenly(run.ids, stackSize).map(ids => ({ ...run, ids }))
+  );
+}
+
+function mergeRuns(
+  runs: readonly Run[],
+  stackSize: number
+): readonly (readonly Run[])[] {
+  const merged: Run[][] = [];
+  for (const run of runs) {
+    const last = merged.at(-1);
+    const size = [...(last ?? []), run].flatMap(({ ids }) => ids).length;
+    const canJoin =
+      run.key !== undefined &&
+      size <= stackSize &&
+      last?.every(
+        ({ key, branch }) =>
+          key !== undefined && key !== run.key && branch === run.branch
+      );
+    if (last && canJoin) last.push(run);
+    else merged.push([run]);
+  }
+  return merged;
+}
+
+export interface Stacking {
+  /** The most cards that can stand on top of each other. */
+  readonly tallest: number;
+  readonly columnCount: number;
+}
+
+/** What stacking everyone who can stack would lead to. */
+export function measureStacking(
+  tree: FamilyTree,
+  connections: readonly Connection[],
+  isMerged: boolean
+): Stacking {
+  const stackKeys = findStackKeys(connections, tree.centerId);
+  const columns = tree.rows.flatMap(row => {
+    const runs = createRuns(row, stackKeys, Infinity);
+    return isMerged ? mergeRuns(runs, Infinity) : runs.map(run => [run]);
+  });
+  const sizes = columns.map(runs => runs.flatMap(({ ids }) => ids).length);
+  return { tallest: Math.max(...sizes), columnCount: columns.length };
+}
+
 export function createColumns({
   tree,
   connections,
   widthOf,
   scale,
   stackSize,
+  isMerged = false,
 }: ColumnOptions): readonly (readonly Column[])[] {
   const stackKeys = findStackKeys(connections, tree.centerId);
   return tree.rows.map(row => {
-    const runs: { key: string | undefined; branch: string; ids: PersonId[] }[] =
-      [];
-    for (const { person, branch } of row) {
-      const key = stackKeys.get(person.id);
-      const last = runs.at(-1);
-      if (last && key !== undefined && last.key === key) {
-        last.ids.push(person.id);
-      } else {
-        runs.push({ key, branch, ids: [person.id] });
-      }
-    }
-    return runs.flatMap(({ ids, branch }) =>
-      splitEvenly(ids, stackSize).map((personIds): Column => {
-        const inset = personIds.length > 1 ? scale.cardGap * 0.7 : 0;
-        const width = Math.max(...personIds.map(widthOf)) + inset;
-        return { personIds, branch, width, inset };
-      })
-    );
+    const runs = createRuns(row, stackKeys, stackSize);
+    const groups = isMerged
+      ? mergeRuns(runs, stackSize)
+      : runs.map(run => [run]);
+    return groups.map((group): Column => {
+      // The line of the leftmost parents runs outside and reaches lowest, so
+      // the lines of one column never cross.
+      const stacks = group
+        .map(({ ids }, index) => ({
+          personIds: ids,
+          lineX: index * scale.lineSpacing,
+        }))
+        .toReversed();
+      const personIds = stacks.flatMap(stack => stack.personIds);
+      const inset =
+        personIds.length > 1
+          ? (stacks[0]?.lineX ?? 0) + scale.cardGap * 0.7
+          : 0;
+      return {
+        personIds,
+        stacks,
+        branch: group[0]?.branch ?? '',
+        width: Math.max(...personIds.map(widthOf)) + inset,
+        inset,
+      };
+    });
   });
 }
 
@@ -194,6 +283,13 @@ function packBlocks(blocks: readonly Block[], scale: Scale): readonly number[] {
   });
 }
 
+function widthOfRow(
+  blocks: readonly Block[],
+  starts: readonly number[]
+): number {
+  return (starts.at(-1) ?? 0) + (blocks.at(-1)?.width ?? 0);
+}
+
 /** The least room a row needs, however it is placed. */
 export function measureRows(
   rows: readonly (readonly Column[])[],
@@ -217,17 +313,26 @@ function middle(values: readonly number[]): number {
   return (Math.min(...values) + Math.max(...values)) / 2;
 }
 
-/** Centres parents over their children while keeping every row close together. */
+export interface Placement {
+  readonly rows: readonly (readonly PlacedColumn[])[];
+  /** How wide the tree is when nothing limits it. */
+  readonly naturalWidth: number;
+}
+
+/**
+ * Centres parents over their children while keeping every row close together.
+ * Rows that would stick out of `maxWidth` move inwards.
+ */
 export function placeColumns(
   rows: readonly (readonly Column[])[],
   connections: readonly Connection[],
-  scale: Scale
-): readonly (readonly PlacedColumn[])[] {
+  { scale, maxWidth }: { readonly scale: Scale; readonly maxWidth: number }
+): Placement {
   const blockRows = createBlocks(rows, connections, scale);
   const packed = blockRows.map(blocks => packBlocks(blocks, scale));
   blockRows.forEach((blocks, row) => {
     const starts = packed[row] ?? [];
-    const width = (starts.at(-1) ?? 0) + (blocks.at(-1)?.width ?? 0);
+    const width = widthOfRow(blocks, starts);
     blocks.forEach((block, index) => {
       block.x = (starts[index] ?? 0) - width / 2;
     });
@@ -280,6 +385,8 @@ export function placeColumns(
       ])
   );
 
+  let limits = { left: -Infinity, right: Infinity };
+
   /** Moves the blocks of a row and returns the longest move. */
   function settle(blocks: readonly Block[], starts: readonly number[]): number {
     const wanted = blocks.map((block, index) => {
@@ -299,9 +406,13 @@ export function placeColumns(
       return weight === 0 ? block.x : block.x + sum / weight;
     });
     let longest = 0;
-    separate(wanted, starts).forEach((x, index) => {
+    const rightmost = limits.right - widthOfRow(blocks, starts);
+    separate(wanted, starts).forEach((wantedX, index) => {
       const block = blocks[index];
       if (!block) return;
+      const start = starts[index] ?? 0;
+      const x =
+        start + Math.max(limits.left, Math.min(rightmost, wantedX - start));
       longest = Math.max(longest, Math.abs(x - block.x));
       block.x = x;
     });
@@ -313,14 +424,27 @@ export function placeColumns(
     starts: packed[row] ?? [],
   }));
   const upThenDown = [...downwards.toReversed(), ...downwards];
-  for (let sweep = 0; sweep < MAX_SWEEPS; sweep += 1) {
-    const moves = upThenDown.map(({ blocks, starts }) =>
-      settle(blocks, starts)
-    );
-    if (Math.max(...moves) < SETTLED) break;
+  function sweepUntilSettled(): void {
+    for (let sweep = 0; sweep < MAX_SWEEPS; sweep += 1) {
+      const moves = upThenDown.map(({ blocks, starts }) =>
+        settle(blocks, starts)
+      );
+      if (Math.max(...moves) < SETTLED) break;
+    }
   }
 
-  return blockRows.map(blocks =>
+  sweepUntilSettled();
+  const everyBlock = blockRows.flat();
+  const left = Math.min(...everyBlock.map(({ x }) => x));
+  const right = Math.max(...everyBlock.map(({ x, width }) => x + width));
+  const naturalWidth = right - left;
+  if (naturalWidth > maxWidth) {
+    const center = (left + right) / 2;
+    limits = { left: center - maxWidth / 2, right: center + maxWidth / 2 };
+    sweepUntilSettled();
+  }
+
+  const placed = blockRows.map(blocks =>
     blocks.flatMap(({ columns, offsets, x }) =>
       columns.map((column, index) => ({
         ...column,
@@ -328,4 +452,5 @@ export function placeColumns(
       }))
     )
   );
+  return { rows: placed, naturalWidth };
 }

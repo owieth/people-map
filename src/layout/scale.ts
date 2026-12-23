@@ -20,12 +20,21 @@ export const CENTER_FACTOR = 1.3;
 
 const MIN_TEXT_SIZE = 6;
 
-/** `air` above 1 loosens the drawing without changing the cards. */
-export function createScale(nameSize: number, air = 1): Scale {
+interface ScaleOptions {
+  /** Above 1, it loosens the drawing without changing the cards. */
+  readonly air?: number;
+  /** Below 1, it makes cards narrower, so their text takes more lines. */
+  readonly cardWidth?: number;
+}
+
+export function createScale(
+  nameSize: number,
+  { air = 1, cardWidth = 1 }: ScaleOptions = {}
+): Scale {
   return {
     nameSize,
     textSize: Math.max(MIN_TEXT_SIZE, nameSize * 0.8),
-    cardWidth: nameSize * 8.4 + 8,
+    cardWidth: (nameSize * 8.4 + 8) * cardWidth,
     cardPadding: nameSize * 0.55,
     portraitRadius: nameSize * 1.8,
     cardGap: nameSize * 1.3 * air,
