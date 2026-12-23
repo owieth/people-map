@@ -70,9 +70,12 @@ test('selects a card by click and by keyboard, and nothing after a drag', async 
   await page.mouse.down();
   await page.mouse.move(before.x + 80, before.y + 60, { steps: 4 });
   await page.mouse.up();
-  const after = await boxOf(page, 'Robin Hale');
-  expect(after.x - before.x).toBeCloseTo(60, 0);
-  expect(after.y - before.y).toBeCloseTo(40, 0);
+  await expect
+    .poll(async () => {
+      const after = await boxOf(page, 'Robin Hale');
+      return [after.x - before.x, after.y - before.y].map(Math.round);
+    })
+    .toEqual([60, 40]);
 
   await page.mouse.click(5, 5);
   expect(await page.evaluate(() => window.harness.selected)).toEqual([
@@ -157,6 +160,37 @@ test('brings a card on screen when the keyboard reaches it', async ({
   await card(page, 'Ruth Hale').focus();
   await expect(card(page, 'Ruth Hale')).toBeInViewport({ ratio: 0.99 });
   await expect(page.locator('[data-ring=focused]')).toBeAttached();
+});
+
+test('brings an overlay control on screen without moving the view itself', async ({
+  page,
+  harnessUrl,
+}) => {
+  await openMap(page, harnessUrl);
+  await card(page, 'Martin Hale').focus();
+  for (let step = 0; step < 6; step++) await page.keyboard.press('+');
+  for (let step = 0; step < 20; step++) await page.keyboard.press('ArrowRight');
+  const overlay = page.getByText('Overlay button');
+  await expect(overlay).not.toBeInViewport();
+
+  await overlay.focus();
+  await expect(overlay).toBeInViewport({ ratio: 0.99 });
+  const { x, y } = (await map(page).boundingBox()) ?? {};
+  expect([x, y]).toEqual([0, 0]);
+});
+
+test('still fits the map after a resize when the keyboard only visited cards', async ({
+  page,
+  harnessUrl,
+}) => {
+  await openMap(page, harnessUrl);
+  const { width } = await boxOf(page, 'Robin Hale');
+  await card(page, 'Robin Hale').focus();
+  await page.setViewportSize({ width: 640, height: 720 });
+  // The page was limited by its height before, and now by its width.
+  await expect
+    .poll(async () => (await boxOf(page, 'Robin Hale')).width / width)
+    .toBeCloseTo(0.63, 2);
 });
 
 test('tells a drop on a card from a drop on empty space', async ({
@@ -255,12 +289,14 @@ for (const theme of ['screen', 'print']) {
     expect(other.texts.map(({ text }) => text)).toEqual(
       one.texts.map(({ text }) => text)
     );
+    // The engines round letter widths differently, most of all on Linux.
     one.texts.forEach((text, index) => {
+      const tolerance = 0.3 + text.width * 0.02;
       for (const key of ['x', 'width'] as const)
         expect(
           Math.abs(text[key] - other.texts[index][key]),
           `${key} of "${text.text}"`
-        ).toBeLessThan(0.5);
+        ).toBeLessThan(tolerance);
     });
     expect(await compareImages(page, [one.image, other.image])).toBeLessThan(
       0.002
