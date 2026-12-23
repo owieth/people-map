@@ -21,14 +21,14 @@ A website that runs locally and draws a printable one-page map of the people aro
 
 `MapDocument` is plain JSON: `schemaVersion`, `id`, `title`, `centerPersonId`, `revision`, `page` (paper, orientation, visible details), and lists of the records below. Page settings are per map, so they are undoable and part of the project file. Records refer to each other by id. List order carries no meaning; `order` fields do.
 
-| Record | Fields |
-| --- | --- |
-| `Person` | `id`, `name`, `order`; optional `nickname`, `photoId`, `birthday` (`month`, `day`, optional `year`), `job`, `workplace`, `location`, `note`, `customLabel`, `deceased`, `gender` |
-| `ParentLink` | `parentId`, `childId`, type: biological, adoptive, step, unknown |
-| `PartnerLink` | two people, type: partner, married, separated, divorced, widowed |
-| `SiblingLink` | two people, for siblings whose shared parents are not on the map. Ignored once the two share a parent |
-| `Group` | `name`, type (friends, work, club, other), `order` |
-| `Membership` | `personId`, `groupId`, `primary` |
+| Record        | Fields                                                                                                                                                                           |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Person`      | `id`, `name`, `order`; optional `nickname`, `photoId`, `birthday` (`month`, `day`, optional `year`), `job`, `workplace`, `location`, `note`, `customLabel`, `deceased`, `gender` |
+| `ParentLink`  | `parentId`, `childId`, type: biological, adoptive, step, unknown                                                                                                                 |
+| `PartnerLink` | two people, type: partner, married, separated, divorced, widowed                                                                                                                 |
+| `SiblingLink` | two people, for siblings whose shared parents are not on the map. Ignored once the two share a parent                                                                            |
+| `Group`       | `name`, type (friends, work, club, other), `order`                                                                                                                               |
+| `Membership`  | `personId`, `groupId`, `primary`                                                                                                                                                 |
 
 - **Gender** (female, male, unspecified) is optional. "Maternal grandmother" cannot be derived from links alone. "+ Mother" and "+ Father" set it; without it labels are neutral ("Grandparent", "Sibling").
 - **Sibling links:** "+ Mother" and "+ Father" link the new parent to the person and to everyone joined to them by sibling links, as one undo step.
@@ -53,32 +53,33 @@ A pure function of document, labels, page, visible details and text measurer. No
 
 Each folder has one owner at a time and exports through its `index.ts`. Unit tests sit next to the code; browser tests are in `e2e/`.
 
-| Folder | Contents | May import | Issues |
-| --- | --- | --- | --- |
-| `src/model` | types, validation, operations | nothing (zod only) | #3 |
-| `src/relationships` | labels from links | model | #6 |
-| `src/layout` | layout contract, tree, clusters, fitting | model, relationships (types) | #3, #8, #9 |
-| `src/storage` | IndexedDB, autosave | model | #4 |
-| `src/sample` | sample map, avatars, test fixtures | model | #7 |
-| `src/project-file` | project file export and import | model, storage | #17 |
-| `src/map-view` | SVG renderer, zoom and pan | model, layout | #10 |
-| `src/output` | print and PNG | map-view, layout | #15, #16 |
-| `src/photos` | drop, crop, re-encode | model, storage | #14 |
-| `src/editor` | store, undo, "+" buttons, details panel | all of the above, except sample | #11 to #13 |
-| `src/start` | start screen, map list | model, storage, sample, project-file | #5 |
-| `src/ui` | shared primitives, `cn` | nothing | #2, then all |
-| `src/app` | routes, global styles, fonts | everything | #2 |
+| Folder              | Contents                                 | May import                           | Issues       |
+| ------------------- | ---------------------------------------- | ------------------------------------ | ------------ |
+| `src/model`         | types, validation, operations            | nothing (zod only)                   | #3           |
+| `src/relationships` | labels from links                        | model                                | #6           |
+| `src/layout`        | layout contract, tree, clusters, fitting | model, relationships (types)         | #3, #8, #9   |
+| `src/storage`       | IndexedDB, autosave                      | model                                | #4           |
+| `src/sample`        | sample map, avatars, test fixtures       | model                                | #7           |
+| `src/project-file`  | project file export and import           | model, storage                       | #17          |
+| `src/map-view`      | SVG renderer, zoom and pan               | model, layout                        | #10          |
+| `src/output`        | print and PNG                            | map-view, layout                     | #15, #16     |
+| `src/photos`        | drop, crop, re-encode                    | model, storage                       | #14          |
+| `src/editor`        | store, undo, "+" buttons, details panel  | all of the above, except sample      | #11 to #13   |
+| `src/start`         | start screen, map list                   | model, storage, sample, project-file | #5           |
+| `src/ui`            | shared primitives, `cn`                  | nothing                              | #2, then all |
+| `src/app`           | routes, global styles, fonts             | everything                           | #2           |
 
 Folders with React components may also import `ui`. Any folder may import `src/config.ts`. Tests may import anything, so they can share the fixtures in `sample`. `model`, `relationships` and `layout` are type-checked without DOM types and must not import React. ESLint enforces these rules.
 
 ## Dependencies
 
-Exact versions only. All are installed in #2, so parallel branches do not touch the lockfile.
+Installed with pnpm, exact versions only, none younger than seven days. All are installed before parallel work starts, so branches do not touch the lockfile.
 
 - **Stack:** next, react, react-dom, tailwindcss.
 - **Interface:** @base-ui/react (accessible dialogs, menus, fields), clsx and tailwind-merge (the `cn` helper), lucide-react (one icon set, bundled locally).
 - **Data:** idb (promises and types for IndexedDB), zod (validation of untrusted input).
 - **Tests:** vitest, fake-indexeddb (storage in Node), @playwright/test, @axe-core/playwright (accessibility), pdfjs-dist (page count, size and fonts of printed PDFs), fontkit (generates the advance-width table).
+- **Checks:** prettier with prettier-plugin-tailwindcss, eslint, react-doctor (React performance and accessibility).
 
 ## Milestones
 
@@ -86,11 +87,11 @@ M0 spec (#1) → M1 foundation (#2 to #5, #7) → M2 layout (#6, #8 to #10) → 
 
 ## Open questions and defaults
 
-| Question | Default |
-| --- | --- |
-| Siblings without known parents? | Join them with a `SiblingLink` |
-| Someone with no family link and no group? | An "Others" cluster |
-| Birthday with only a year? | Not supported; it can go in the note |
-| Default paper? | A3 landscape for the sample, A4 landscape for new maps |
-| Fonts? | Source Serif 4 for names, Source Sans 3 for the rest: readable at 7 pt, many languages, open licence |
-| Browsers? | Chromium and Safari are tested; Firefox should work |
+| Question                                  | Default                                                                                              |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Siblings without known parents?           | Join them with a `SiblingLink`                                                                       |
+| Someone with no family link and no group? | An "Others" cluster                                                                                  |
+| Birthday with only a year?                | Not supported; it can go in the note                                                                 |
+| Default paper?                            | A3 landscape for the sample, A4 landscape for new maps                                               |
+| Fonts?                                    | Source Serif 4 for names, Source Sans 3 for the rest: readable at 7 pt, many languages, open licence |
+| Browsers?                                 | Chromium and Safari are tested; Firefox should work                                                  |
