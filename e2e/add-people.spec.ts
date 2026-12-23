@@ -7,6 +7,8 @@ const card = (page: Page, label: string) =>
 const cards = (page: Page) => page.locator('[data-person-id]');
 const add = (page: Page, label: string) =>
   page.getByRole('button', { name: `Add ${label}`, exact: true });
+const emptyGroup = (page: Page, name: string) =>
+  page.getByRole('group', { name, exact: true });
 const input = (page: Page, label: string) =>
   page.getByRole('textbox', { name: label, exact: true });
 const undo = (page: Page) => page.getByRole('button', { name: 'Undo' });
@@ -156,6 +158,87 @@ test('a group on the map has its own button', async ({ page }) => {
   await expectReady(page, input(page, 'Choir'));
   await page.keyboard.press('Escape');
   await expect(add(page, 'person to Choir')).toBeFocused();
+});
+
+test('a new group is on screen with its button before it has people', async ({
+  page,
+}) => {
+  await createMap(page);
+  // From the panel.
+  await page.getByRole('button', { name: 'Groups' }).click();
+  await page.getByLabel('New group').fill('Book club');
+  await page
+    .getByRole('button', { name: 'Add group', exact: true })
+    .last()
+    .click();
+  await expect(emptyGroup(page, 'Book club')).toBeInViewport({ ratio: 0.99 });
+
+  // From the map.
+  await page
+    .getByRole('main', { name: 'Map' })
+    .getByRole('button', { name: 'Add group' })
+    .click();
+  await typeName(page, 'Choir');
+  await expect(emptyGroup(page, 'Choir')).toBeInViewport({ ratio: 0.99 });
+  await page.keyboard.press('Escape');
+  await expect(emptyGroup(page, 'Choir')).toBeVisible();
+  await expectAccessible(page);
+
+  await add(page, 'person to Book club').click();
+  const field = page
+    .getByRole('main', { name: 'Map' })
+    .getByRole('textbox', { name: 'Book club' });
+  const before = await field.boundingBox();
+  await typeName(page, 'Ines');
+  await expect(card(page, 'Ines, Book club')).toBeVisible();
+  // The group has moved into the map, but the input has not.
+  expect(await field.boundingBox()).toEqual(before);
+  await expectReady(page, field);
+  await typeName(page, 'Tom');
+  await expect(card(page, 'Tom, Book club')).toBeVisible();
+  await expectReady(page, field);
+  await page.keyboard.press('Escape');
+  await expect(emptyGroup(page, 'Book club')).toBeHidden();
+  await expect(add(page, 'person to Book club')).toBeFocused();
+  await expect(emptyGroup(page, 'Choir')).toBeVisible();
+});
+
+test('on a phone, each new group comes into view above the panel', async ({
+  page,
+}) => {
+  await openSampleOnPhone(page);
+  await page.getByRole('button', { name: 'Groups' }).click();
+  const names = ['Choir', 'Book club', 'Running', 'Chess', 'Garden', 'Theatre'];
+  for (const name of names) {
+    await page.getByLabel('New group').fill(name);
+    await page.keyboard.press('Enter');
+    await expect(add(page, `person to ${name}`)).toBeInViewport({
+      ratio: 0.99,
+    });
+    await expect(page.getByLabel('New group')).toBeFocused();
+  }
+
+  await expect(add(page, 'person to Choir')).not.toBeInViewport();
+  await emptyGroup(page, 'Theatre').hover();
+  await page.mouse.wheel(0, -2000);
+  await expect(add(page, 'person to Choir')).toBeInViewport({ ratio: 0.99 });
+  await add(page, 'person to Choir').click();
+  await page.keyboard.type('Ines');
+  await page.keyboard.press('Enter');
+  await expect(card(page, 'Ines, Choir')).toBeAttached();
+});
+
+test('a group keeps its button when its people are drawn elsewhere', async ({
+  page,
+}) => {
+  await createMap(page);
+  await add(page, 'group').click();
+  await typeName(page, 'Choir');
+  await page.keyboard.press('Escape');
+  await card(page, 'Robin').click();
+  await page.getByRole('checkbox', { name: 'Choir' }).click();
+  await expect(card(page, 'Robin, Also in Choir')).toBeVisible();
+  await expect(add(page, 'person to Choir')).toBeVisible();
 });
 
 test('one click changes what is added, also in the row at the top', async ({

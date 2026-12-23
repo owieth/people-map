@@ -8,7 +8,7 @@ import {
   findGroup,
   nextRelation,
 } from './add-person';
-import { canAddTo, placeOf, type Target } from './target';
+import { buttonOf, canAddTo, type Target } from './target';
 
 const createId = () => crypto.randomUUID();
 
@@ -73,7 +73,7 @@ export function useAddPeople(): AddPeople {
   function close(returnFocus: boolean) {
     if (!target) return;
     setTarget(null);
-    setReturnTo(returnFocus ? placeOf(target) : null);
+    setReturnTo(returnFocus ? buttonOf(target) : null);
   }
 
   function openGroup(name: string): string | undefined {
@@ -82,7 +82,7 @@ export function useAddPeople(): AddPeople {
     const problem =
       !known && store.edit(map => addNamedGroup(map, groupId, name));
     if (problem) return 'This group cannot be added.';
-    open({ kind: 'member', groupId, isNewGroup: true });
+    open({ kind: 'member', groupId, from: 'new-group' });
     setMessage(`Now add people to ${known?.name ?? name}.`);
     return undefined;
   }
