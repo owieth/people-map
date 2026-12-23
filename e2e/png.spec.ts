@@ -433,3 +433,25 @@ test('a problem is explained and the next try works', async ({ page }) => {
   await downloading;
   await expect(dialog(page)).toBeHidden();
 });
+
+test('a group without people is neither printed nor in the image', async ({
+  page,
+}) => {
+  await openSample(page);
+  const before = await saveImage(page);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Add group' }).click();
+  await page.keyboard.type('Choir');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  const group = page.getByRole('group', { name: 'Choir' });
+  await expect(group).toBeVisible();
+
+  const after = await saveImage(page);
+  expect(after.content.equals(before.content)).toBe(true);
+  await page.emulateMedia({ media: 'print' });
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  await expect(page.locator('[data-print-sheet]')).toBeVisible();
+  await expect(page.locator('[data-print-sheet]')).not.toContainText('Choir');
+  await expect(group).toBeHidden();
+});
