@@ -1,22 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { test as plainTest } from '@playwright/test';
 import { APP_NAME } from '../src/config';
+import { expect, test } from './test';
 
-test('the static export shows the app with its own fonts and no outside requests', async ({
-  page,
-  baseURL,
-}) => {
-  const problems: string[] = [];
-  const outsideRequests: string[] = [];
-  page.on('console', message => {
-    if (['error', 'warning'].includes(message.type()))
-      problems.push(message.text());
-  });
-  page.on('pageerror', error => problems.push(error.message));
-  page.on('request', request => {
-    if (!request.url().startsWith(`${baseURL}/`))
-      outsideRequests.push(request.url());
-  });
-
+test('the static export shows the app with its own fonts', async ({ page }) => {
   await page.goto('/', { waitUntil: 'networkidle' });
 
   await expect(page).toHaveTitle(APP_NAME);
@@ -29,11 +15,9 @@ test('the static export shows the app with its own fonts and no outside requests
   });
   expect(loadedFonts).toContain('mapSans');
   expect(loadedFonts).toContain('mapSerif');
-  expect(problems).toEqual([]);
-  expect(outsideRequests).toEqual([]);
 });
 
-test('an unknown address shows the not found page', async ({ page }) => {
+plainTest('an unknown address shows the not found page', async ({ page }) => {
   const response = await page.goto('/maps/unknown');
   expect(response?.status()).toBe(404);
 });

@@ -4,6 +4,7 @@ export {
   createAutosave,
   flushWhenLeaving,
 } from './autosave';
+export { storageErrorText } from './error-text';
 export { StorageError, type StorageErrorCode } from './errors';
 export {
   createMapStorage,

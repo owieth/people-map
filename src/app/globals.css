@@ -8,6 +8,7 @@
   --color-ink-muted: #665e54;
   --color-accent: #47665a;
   --color-on-accent: #ffffff;
+  --color-danger: #9a3b2e;
 }
 
 @theme inline {
