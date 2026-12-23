@@ -1,16 +1,14 @@
 import { useState } from 'react';
 import type { MapDocument } from '@/model';
-import { useEditorStore } from '../editor-context';
-import { focusMap } from '../focus-when-shown';
+import { useEditorState, useEditorStore } from '../editor-context';
 import {
   addMember,
   addNamedGroup,
   addRelative,
   findGroup,
   nextRelation,
-  relationsToAdd,
 } from './add-person';
-import { placeOf, type Target } from './target';
+import { canAddTo, placeOf, type Target } from './target';
 
 const createId = () => crypto.randomUUID();
 
@@ -33,6 +31,8 @@ export interface AddPeople {
   readonly message: string;
   readonly open: (target: Target) => void;
   readonly close: (returnFocus: boolean) => void;
+  /** Call when that button loses the focus, so it takes it only once. */
+  readonly forgetReturn: () => void;
   /** Returns a message when the name cannot be used. */
   readonly add: (name: string) => string | undefined;
 }
@@ -43,6 +43,10 @@ export function useAddPeople(): AddPeople {
   const [target, setTarget] = useState<Target | null>(null);
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [message, setMessage] = useState('');
+  const isGone = useEditorState(
+    state => target !== null && !canAddTo(target, state.document)
+  );
+  if (isGone) setTarget(null);
 
   function open(next: Target) {
     setTarget(next);
@@ -53,8 +57,6 @@ export function useAddPeople(): AddPeople {
     if (!target) return;
     setTarget(null);
     setReturnTo(returnFocus ? placeOf(target) : null);
-    if (returnFocus && !hasButton(store.getState().document, target))
-      focusMap();
   }
 
   function openGroup(name: string): string | undefined {
@@ -82,12 +84,13 @@ export function useAddPeople(): AddPeople {
     return undefined;
   }
 
-  return { target, returnTo, message, open, close, add };
-}
-
-function hasButton(map: MapDocument, target: Target): boolean {
-  return (
-    target.kind !== 'relative' ||
-    relationsToAdd(map, target.personId).includes(target.relation)
-  );
+  return {
+    target: isGone ? null : target,
+    returnTo,
+    message,
+    open,
+    close,
+    forgetReturn: () => setReturnTo(null),
+    add,
+  };
 }

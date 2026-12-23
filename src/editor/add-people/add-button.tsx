@@ -6,6 +6,7 @@ export function AddButton({
   label,
   showsText,
   takesFocus,
+  onBlur,
   onClick,
 }: {
   readonly text: string;
@@ -14,6 +15,7 @@ export function AddButton({
   readonly showsText: boolean;
   /** When it returns after its input has closed. */
   readonly takesFocus: boolean;
+  readonly onBlur: () => void;
   readonly onClick: () => void;
 }) {
   return (
@@ -22,6 +24,10 @@ export function AddButton({
       aria-label={label}
       title={label}
       autoFocus={takesFocus}
+      // Keeps the focus in an open input until the click, because closing it
+      // earlier could move this button away from the pointer.
+      onMouseDown={event => event.preventDefault()}
+      onBlur={onBlur}
       onClick={onClick}
       className={cn(
         'relative flex h-7 items-center justify-center gap-1 rounded-full border border-accent bg-card text-sm font-semibold whitespace-nowrap text-accent select-none',

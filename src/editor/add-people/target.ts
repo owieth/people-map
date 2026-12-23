@@ -1,5 +1,5 @@
 import type { GroupId, MapDocument, PersonId } from '@/model';
-import type { Relation } from './add-person';
+import { type Relation, relationsToAdd } from './add-person';
 
 /** What an input on the map adds. */
 export type Target =
@@ -7,6 +7,8 @@ export type Target =
       readonly kind: 'relative';
       readonly personId: PersonId;
       readonly relation: Relation;
+      /** Where the input opened. It stays there when the zoom changes. */
+      readonly isDocked: boolean;
     }
   | { readonly kind: 'group' }
   | {
@@ -29,6 +31,21 @@ export function placeOf(target: Target): string {
   if (target.kind === 'relative') return target.relation;
   if (target.kind === 'group' || target.isNewGroup) return 'group';
   return `member ${target.groupId}`;
+}
+
+/** Undo, or a change in the details panel, can remove what a target adds to. */
+export function canAddTo(target: Target, map: MapDocument): boolean {
+  switch (target.kind) {
+    case 'relative':
+      return (
+        map.people.some(({ id }) => id === target.personId) &&
+        relationsToAdd(map, target.personId).includes(target.relation)
+      );
+    case 'member':
+      return map.groups.some(({ id }) => id === target.groupId);
+    case 'group':
+      return true;
+  }
 }
 
 export function nameOf(target: Target, map: MapDocument): string {

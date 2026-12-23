@@ -30,7 +30,10 @@ export function AddPeopleOverlay({
     selection?.kind === 'person' ? selection.personId : map.centerPersonId;
   const personId = target?.kind === 'relative' ? target.personId : selectedId;
   const card = findFamilyCard(layout, personId);
-  const isDocked = !card || card.rect.width * scale < MIN_CARD_WIDTH;
+  const isDocked =
+    target?.kind === 'relative'
+      ? target.isDocked
+      : !card || card.rect.width * scale < MIN_CARD_WIDTH;
   // The layout can still show someone who was just removed.
   const isOnMap = map.people.some(({ id }) => id === personId);
   const relations = card && isOnMap ? relationsToAdd(map, personId) : [];
@@ -41,12 +44,17 @@ export function AddPeopleOverlay({
         {adding.message}
       </p>
       {/* On small screens there is no room around the card. */}
-      <div className="absolute inset-x-3 top-3 flex flex-wrap items-start gap-3 *:pointer-events-auto">
+      <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-3 *:pointer-events-auto">
         {card &&
           isDocked &&
           relations.map(relation => (
             <div key={relation}>
-              <AddRelative adding={adding} card={card} relation={relation} />
+              <AddRelative
+                adding={adding}
+                card={card}
+                relation={relation}
+                isDocked
+              />
             </div>
           ))}
         <div>
@@ -136,6 +144,7 @@ function AddAroundCard({
                 adding={adding}
                 card={card}
                 relation={relation}
+                isDocked={false}
                 showsText={isAlone || width * scale >= MIN_CARD_WIDTH_WITH_TEXT}
               />
             </MapAnchor>
@@ -148,7 +157,12 @@ function AddAroundCard({
           align={isAbove ? 'above' : 'below'}
           className="z-10 py-2"
         >
-          <AddRelative adding={adding} card={card} relation={open} />
+          <AddRelative
+            adding={adding}
+            card={card}
+            relation={open}
+            isDocked={false}
+          />
         </MapAnchor>
       )}
     </>
@@ -193,17 +207,19 @@ function AddRelative({
   adding,
   card: { personId, name },
   relation,
+  isDocked,
   showsText,
 }: {
   readonly adding: AddPeople;
   readonly card: CardLayout;
   readonly relation: Relation;
+  readonly isDocked: boolean;
   readonly showsText?: boolean;
 }) {
   return (
     <AddHere
       adding={adding}
-      target={{ kind: 'relative', personId, relation }}
+      target={{ kind: 'relative', personId, relation, isDocked }}
       text={RELATION_NAMES[relation]}
       label={`Add ${relation} of ${name}`}
       showsText={showsText}
@@ -245,6 +261,7 @@ function AddHere({
       label={label}
       showsText={showsText}
       takesFocus={adding.returnTo === place}
+      onBlur={adding.forgetReturn}
       onClick={() => adding.open(target)}
     />
   );
