@@ -62,17 +62,17 @@ export function MapView({
   className,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const findCard = (personId: PersonId | null) =>
+    layout.cards.find(card => card.personId === personId);
+  const rectOf = (personId: PersonId | null) => findCard(personId)?.rect;
+
   const area = getMapArea(layout);
   const { size, viewport, zoom, pan, fit, reveal, pointIn, ...pointer } =
-    useViewport(containerRef, area);
+    useViewport(containerRef, area, rectOf(selectedPersonId));
   const [focusedPersonId, setFocusedPersonId] = useState<PersonId | null>(null);
   const [dropTarget, setDropTarget] = useState<PersonId | 'empty' | null>(null);
 
   const leftWindowFrom = useRef<Element | null>(null);
-
-  const findCard = (personId: PersonId | null) =>
-    layout.cards.find(card => card.personId === personId);
-  const rectOf = (personId: PersonId | null) => findCard(personId)?.rect;
 
   // Removing the focused card sends no blur event.
   if (focusedPersonId !== null && !findCard(focusedPersonId))
