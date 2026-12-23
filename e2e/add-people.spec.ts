@@ -311,11 +311,73 @@ test('leaving for a card selects that card, though it moves', async ({
   const x = before.x + before.width - 4;
   await page.mouse.move(x, before.y + before.height / 2);
   await page.mouse.down();
+  await page.mouse.up();
   await expect(card(page, 'Kim, Sibling')).toBeVisible();
   const after = await alex.boundingBox();
   expect((after?.x ?? x) + (after?.width ?? 0)).toBeLessThan(x);
-  await page.mouse.up();
   await expect(alex).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('one click on a button of the panel adds the name and works', async ({
+  page,
+}) => {
+  await createMap(page);
+  await add(page, 'sibling of Robin').click();
+  await typeName(page, 'Alex');
+  await page.keyboard.press('Escape');
+  await card(page, 'Alex, Sibling').click();
+  await add(page, 'sibling of Alex').click();
+  await page.keyboard.type('Kim');
+  // Kim adds a row above this button.
+  await page.getByRole('button', { name: 'Delete this person' }).click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card(page, 'Kim, Sibling')).toBeVisible();
+});
+
+test('Undo takes back the typed name, and Redo returns it', async ({
+  page,
+}) => {
+  await createMap(page);
+  await add(page, 'sibling of Robin').click();
+  await typeName(page, 'Alex');
+  await page.keyboard.type('Kim');
+  await undo(page).click();
+  await expect(input(page, 'Sibling')).toBeHidden();
+  await expect(card(page, 'Kim, Sibling')).toBeHidden();
+  await expect(card(page, 'Alex, Sibling')).toBeVisible();
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await expect(card(page, 'Kim, Sibling')).toBeVisible();
+});
+
+test('leaving the page keeps the typed name', async ({ page }) => {
+  await createMap(page);
+  await add(page, 'sibling of Robin').click();
+  await page.keyboard.type('Alex');
+  await page.goBack();
+  await page.goForward();
+  await expect(card(page, 'Alex, Sibling')).toBeVisible();
+
+  await add(page, 'sibling of Robin').click();
+  await page.keyboard.type('Kim');
+  const asking = page.waitForEvent('dialog');
+  await page.evaluate(() => {
+    setTimeout(() => location.reload());
+  });
+  const dialog = await asking;
+  expect(dialog.type()).toBe('beforeunload');
+  await dialog.dismiss();
+  await expect(card(page, 'Kim, Sibling')).toBeVisible();
+  await expect(cards(page)).toHaveCount(3);
+});
+
+test('leaving the name of a group says that it is there', async ({ page }) => {
+  await createMap(page);
+  await add(page, 'group').click();
+  await page.keyboard.type('Choir');
+  await page.mouse.click(300, 600);
+  await expect(add(page, 'group')).toBeVisible();
+  await expect(page.getByText('Group Choir is ready.')).toBeAttached();
 });
 
 test('Enter while composing text adds nobody', async ({
