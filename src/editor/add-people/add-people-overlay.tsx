@@ -4,10 +4,10 @@ import type { CardLayout, LayoutResult, Point } from '@/layout';
 import { MapAnchor, type MapAnchorAlignment, useMapViewport } from '@/map-view';
 import type { PersonId } from '@/model';
 import { useEditorState } from '../editor-context';
-import { AddButton } from './add-button';
+import { AddHere } from './add-here';
 import { type Relation, relationsToAdd } from './add-person';
-import { NameForm } from './name-form';
-import { nameOf, placeOf, RELATION_NAMES, type Target } from './target';
+import { EmptyGroups } from './empty-groups';
+import { findFilledGroup, RELATION_NAMES } from './target';
 import { type AddPeople, useAddPeople } from './use-add-people';
 
 /** In screen pixels: from here the buttons fit around a card, then their text. */
@@ -38,33 +38,38 @@ export function AddPeopleOverlay({
   const isOnMap = map.people.some(({ id }) => id === personId);
   const relations = card && isOnMap ? relationsToAdd(map, personId) : [];
 
+  const filledId = findFilledGroup(target);
+
   return (
     <>
       <p role="status" className="sr-only">
         {adding.message}
       </p>
       {/* On small screens there is no room around the card. */}
-      <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-3 *:pointer-events-auto">
-        {card &&
-          isDocked &&
-          relations.map(relation => (
-            <div key={relation}>
-              <AddRelative
-                adding={adding}
-                card={card}
-                relation={relation}
-                isDocked
-              />
-            </div>
-          ))}
-        <div>
-          <AddHere
-            adding={adding}
-            target={{ kind: 'group' }}
-            text="Group"
-            label="Add group"
-          />
+      <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-3">
+        <div className="flex flex-wrap items-start gap-3 *:pointer-events-auto">
+          {card &&
+            isDocked &&
+            relations.map(relation => (
+              <div key={relation}>
+                <AddRelative
+                  adding={adding}
+                  card={card}
+                  relation={relation}
+                  isDocked
+                />
+              </div>
+            ))}
+          <div>
+            <AddHere
+              adding={adding}
+              target={{ kind: 'group' }}
+              text="Group"
+              label="Add group"
+            />
+          </div>
         </div>
+        <EmptyGroups adding={adding} layout={layout} />
       </div>
       {card && !isDocked && (
         <AddAroundCard
@@ -76,7 +81,8 @@ export function AddPeopleOverlay({
       )}
       {layout.clusters.map(
         ({ groupId, name, rect }) =>
-          groupId !== undefined && (
+          groupId !== undefined &&
+          groupId !== filledId && (
             <MapAnchor
               key={groupId}
               at={{ x: rect.x + rect.width, y: rect.y }}
@@ -85,7 +91,7 @@ export function AddPeopleOverlay({
             >
               <AddHere
                 adding={adding}
-                target={{ kind: 'member', groupId, isNewGroup: false }}
+                target={{ kind: 'member', groupId, from: 'cluster' }}
                 text="Person"
                 label={`Add person to ${name}`}
                 showsText={false}
@@ -223,50 +229,6 @@ function AddRelative({
       text={RELATION_NAMES[relation]}
       label={`Add ${relation} of ${name}`}
       showsText={showsText}
-    />
-  );
-}
-
-/** A button, or the input it has opened. */
-function AddHere({
-  adding,
-  target,
-  text,
-  label,
-  showsText = true,
-}: {
-  readonly adding: AddPeople;
-  readonly target: Target;
-  readonly text: string;
-  readonly label: string;
-  readonly showsText?: boolean;
-}) {
-  const map = useEditorState(state => state.document);
-  const place = placeOf(target);
-  if (adding.target && placeOf(adding.target) === place) {
-    return (
-      <NameForm
-        label={nameOf(adding.target, map)}
-        placeholder={
-          adding.target.kind === 'group' ? 'Name of the group' : 'Name'
-        }
-        name={adding.draft}
-        error={adding.error}
-        onNameChange={adding.type}
-        onSubmit={adding.submit}
-        onCancel={adding.cancel}
-        onLeave={adding.leave}
-      />
-    );
-  }
-  return (
-    <AddButton
-      text={text}
-      label={label}
-      showsText={showsText}
-      takesFocus={adding.returnTo === place}
-      onBlur={adding.forgetReturn}
-      onClick={() => adding.switchTo(target)}
     />
   );
 }

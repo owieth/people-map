@@ -15,6 +15,7 @@ import {
 import { buildMap } from '@/model/testing';
 import { deriveRelationshipLabels } from '@/relationships';
 import { FIXTURES } from '@/sample/fixtures';
+import { showsFullName } from './card';
 import { layoutMap } from './layout-map';
 import { fitsPage, MIN_NAME_SIZE } from './page-size';
 import { createScale } from './scale';
@@ -71,6 +72,16 @@ const A4 = {
   orientation: 'landscape',
   visibleDetails: ALL_DETAILS,
 } as const;
+
+function createCrowd(count: number, name: string): MapDocument {
+  return buildMap(
+    map => addGroup(map, { id: 'choir', name: 'Choir', type: 'club' }),
+    ...Array.from({ length: count }, (_, index) => `p${index}`).flatMap(id => [
+      (map: MapDocument) => addPerson(map, { id, name }),
+      (map: MapDocument) => addMembership(map, id, 'choir'),
+    ])
+  );
+}
 
 describe.each(PAGES)('on $paper $orientation', { timeout: 30_000 }, page => {
   it.each(Object.entries(FIXTURES))('draws %s cleanly', (_, document) => {
@@ -278,6 +289,68 @@ describe('fitting', () => {
     expect(seen).toContain('too big');
     expect(seen.size).toBeGreaterThan(3);
   });
+
+  it.each(PAGES)('shows long names in full on $paper $orientation', page => {
+    const document = buildMap(
+      map => addPerson(map, { id: 'a', name: 'Christopher Montgomery-Jones' }),
+      map => addPerson(map, { id: 'b', name: 'Maria del Carmen Hernández' }),
+      map =>
+        addPerson(map, { id: 'c', name: 'Alexandra Papadopoulou-Richardson' }),
+      map =>
+        addParentLink(map, {
+          id: 'ac',
+          parentId: 'a',
+          childId: 'center',
+          type: 'biological',
+        }),
+      map =>
+        addParentLink(map, {
+          id: 'bc',
+          parentId: 'b',
+          childId: 'center',
+          type: 'biological',
+        })
+    );
+    const layout = draw(document, page);
+    expect(layout.cards.every(showsFullName)).toBe(true);
+    expect(layout.smallestNameSize).toBe(page.paper === 'a4' ? 14 : 18);
+  });
+
+  it('cuts names only when the map would not fit otherwise', () => {
+    const name = 'Alexandra Catherine Papadopoulou-Montgomery-Richardson';
+    const outcomes = new Set<string>();
+    for (let count = 20; count <= 110; count += 5) {
+      const document = createCrowd(count, name);
+      const layout = draw(document, A4);
+      expect(findProblems({ document }, layout)).toEqual([]);
+      const names = layout.cards.every(showsFullName) ? 'full' : 'cut';
+      outcomes.add(`${names}, ${fitsPage(layout) ? 'fits' : 'too big'}`);
+      if (names === 'cut') {
+        expect(layout.warnings).toMatchObject([
+          { code: 'names-cut', suggestions: ['use-a3'] },
+        ]);
+      }
+    }
+    expect([...outcomes]).toEqual(['full, fits', 'cut, fits', 'full, too big']);
+  });
+
+  it.each(ORIENTATIONS)(
+    'never makes names worse for fewer people on A4 %s',
+    orientation => {
+      const name = 'Anna Winterbournewick';
+      const sizes: number[] = [];
+      const cutCounts: number[] = [];
+      for (let count = 45; count <= 64; count += 1) {
+        const layout = draw(createCrowd(count, name), { ...A4, orientation });
+        sizes.push(fitsPage(layout) ? layout.smallestNameSize : 0);
+        cutCounts.push(
+          layout.cards.filter(card => !showsFullName(card)).length
+        );
+      }
+      expect(sizes).toEqual(sizes.toSorted((a, b) => b - a));
+      expect(cutCounts).toEqual(cutCounts.map(() => 0));
+    }
+  );
 
   it('says what can still help', () => {
     const suggestionsFor = (count: number, page: PageSettings) =>

@@ -30,23 +30,36 @@ const ACTIONS: Readonly<Record<FitSuggestion, LayoutNotice['action']>> = {
 
 const listFormat = new Intl.ListFormat('en', { type: 'conjunction' });
 
-function describe(warning: LayoutWarning): string {
-  if (warning.code === 'does-not-fit')
+function describe(warnings: readonly LayoutWarning[]): string {
+  if (warnings.some(({ code }) => code === 'does-not-fit'))
     return 'This map is too large for the page.';
-  const names = warning.details.map(detail => DETAIL_NAMES[detail]);
-  return `To fit the page, the map leaves out ${listFormat.format(names)}.`;
+  const measures = warnings.flatMap(warning => {
+    if (warning.code === 'names-cut') return ['shortens long names'];
+    if (warning.code !== 'details-dropped') return [];
+    const names = warning.details.map(detail => DETAIL_NAMES[detail]);
+    return [`leaves out ${listFormat.format(names)}`];
+  });
+  return `To fit the page, the map ${listFormat.format(measures)}.`;
 }
 
-/** The most serious warning in plain words, with the one step that helps most. */
+/** The most serious warnings come first. */
+const SEVERITY: readonly LayoutWarning['code'][] = [
+  'does-not-fit',
+  'names-cut',
+  'details-dropped',
+];
+
+/** What is wrong in plain words, with the one step that helps most. */
 export function readLayoutNotice({
   warnings,
 }: Pick<LayoutResult, 'warnings'>): LayoutNotice | null {
-  const warning =
-    warnings.find(({ code }) => code === 'does-not-fit') ?? warnings[0];
+  const warning = SEVERITY.flatMap(code =>
+    warnings.filter(option => option.code === code)
+  )[0];
   if (!warning) return null;
   const [suggestion] = warning.suggestions;
   return {
-    text: describe(warning),
+    text: describe(warnings),
     action: suggestion && ACTIONS[suggestion],
   };
 }

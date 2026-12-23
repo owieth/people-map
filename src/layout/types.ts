@@ -131,6 +131,11 @@ export type LayoutWarning =
       readonly suggestions: readonly FitSuggestion[];
     }
   | {
+      /** Some names end with "…", because nothing else made the map fit. */
+      readonly code: 'names-cut';
+      readonly suggestions: readonly FitSuggestion[];
+    }
+  | {
       /**
        * These details the user wanted to see were left out to save space. Can
        * appear together with `does-not-fit`.

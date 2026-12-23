@@ -54,6 +54,8 @@ function chunk<T>(
 }
 
 interface Grid {
+  /** The width of the widest card. */
+  readonly columnWidth: number;
   readonly width: number;
   readonly height: number;
   readonly padding: number;
@@ -79,6 +81,7 @@ function createGrid(
   };
   const smallestTitle = { ...titleStyle, size: nameSize * SMALLEST_TITLE_SIZE };
   const titleWidth = measurer.width(name, smallestTitle) + 0.01;
+  const columnWidth = Math.max(...cards.map(card => card.rect.width));
   let y = padding * 0.8 + titleSize * TITLE_LINE_HEIGHT + padding * 0.6;
   const rows = chunk(cards, columns).map(row => {
     const height = Math.max(...row.map(card => card.rect.height));
@@ -87,9 +90,10 @@ function createGrid(
     return { cards: row, top, height };
   });
   return {
+    columnWidth,
     width:
       Math.max(
-        columns * cardWidth + (columns - 1) * cardGap,
+        columns * columnWidth + (columns - 1) * cardGap,
         Math.min(titleWidth, cardWidth * MAX_TITLE_WIDTH)
       ) +
       2 * padding,
@@ -118,8 +122,9 @@ export function createClusterBlock(
   { size, ...options }: GridOptions & { readonly size: Size }
 ): ClusterBlock {
   const { measurer, scale } = options;
-  const { cardGap, cardWidth, nameSize } = scale;
+  const { cardGap, nameSize } = scale;
   const {
+    columnWidth,
     padding,
     titleStyle: wantedStyle,
     rows,
@@ -143,10 +148,13 @@ export function createClusterBlock(
   return {
     cards: rows.flatMap(row => {
       const rowWidth =
-        row.cards.length * cardWidth + (row.cards.length - 1) * cardGap;
+        row.cards.length * columnWidth + (row.cards.length - 1) * cardGap;
       return row.cards.map((card, index) =>
         moveCard(setCardHeight(card, row.height), {
-          x: (width - rowWidth) / 2 + index * (cardWidth + cardGap),
+          x:
+            (width - rowWidth) / 2 +
+            index * (columnWidth + cardGap) +
+            (columnWidth - card.rect.width) / 2,
           y: row.top,
         })
       );

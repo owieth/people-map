@@ -1,4 +1,5 @@
 import { createFamilyIndex, DETAIL_KEYS } from '@/model';
+import { showsFullName } from './card';
 import { connectFamily } from './connections';
 import { createFamilyTree } from './family-tree';
 import type {
@@ -133,7 +134,12 @@ export function findProblems(
     check(connector.linkIds.length > 0, `${connector.id} stands for nothing.`);
   }
 
+  const mayCutNames = layout.warnings.some(({ code }) => code === 'names-cut');
   cards.forEach((card, index) => {
+    check(
+      showsFullName(card) || mayCutNames,
+      `The name on ${card.personId} is cut without a warning.`
+    );
     for (const other of cards.slice(index + 1)) {
       check(
         !overlaps(card.rect, other.rect),
