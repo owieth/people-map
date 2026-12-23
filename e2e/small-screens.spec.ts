@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
-import { openSample } from './open-map';
+import { FIXTURES } from '../src/sample/fixtures';
+import { openDocument, openSample } from './open-map';
 import { expect, test } from './test';
 
 const map = (page: Page) => page.getByRole('main', { name: 'Map' });
@@ -83,6 +84,7 @@ for (const [width, height] of [
   [360, 640],
   [320, 568],
   [740, 360],
+  [480, 320],
 ] as const) {
   test(`a failed save leaves room for map and details at ${width} × ${height}`, async ({
     page,
@@ -97,10 +99,84 @@ for (const [width, height] of [
     await page.getByLabel('Map title').fill('Family');
     await expect(page.getByTestId('save-state')).toHaveText('Not saved');
     await page.getByRole('button', { name: 'Groups' }).click();
-    expect((await boxOf(map(page))).height).toBeGreaterThanOrEqual(128);
-    expect((await boxOf(panel(page))).height).toBeGreaterThanOrEqual(128);
+    expect((await boxOf(map(page))).height).toBeGreaterThanOrEqual(96);
+    expect((await boxOf(panel(page))).height).toBeGreaterThanOrEqual(96);
     expect(
       await page.evaluate(() => document.documentElement.scrollHeight)
     ).toBe(height);
   });
 }
+
+for (const [width, height] of [
+  [740, 360],
+  [360, 740],
+] as const) {
+  test.describe(`at ${width} × ${height}`, () => {
+    test.use({ viewport: { width, height } });
+
+    test('closing details brings the whole map back after tabbing', async ({
+      page,
+    }) => {
+      await openSample(page);
+      const clara = card(page, 'Clara Whitfield');
+      const whole = await boxOf(clara);
+      await clara.focus();
+      await page.keyboard.press('Enter');
+      await expectRecognisable(page, 'Clara Whitfield');
+      const near = await boxOf(clara);
+      await card(page, 'Robert Lanyon').focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect.poll(() => boxOf(clara)).not.toEqual(near);
+      await page.getByRole('button', { name: 'Close details' }).click();
+      await expect.poll(() => boxOf(clara)).toEqual(whole);
+    });
+
+    test('a person is recognisable after a small pan', async ({ page }) => {
+      await openSample(page);
+      const { x, y } = await boxOf(map(page));
+      await page.mouse.move(x + 20, y + 140);
+      await page.mouse.down();
+      await page.mouse.move(x + 40, y + 140, { steps: 4 });
+      await page.mouse.up();
+      await card(page, 'Clara Whitfield').click();
+      await expectRecognisable(page, 'Clara Whitfield');
+    });
+
+    test('a double click opens the person under it', async ({ page }) => {
+      await openSample(page);
+      for (const name of ['Clara Whitfield', 'Robert Lanyon']) {
+        const box = await boxOf(card(page, name));
+        await page.mouse.dblclick(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+          { delay: 60 }
+        );
+        await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText(
+          name
+        );
+        await expectRecognisable(page, name);
+        await page.getByRole('button', { name: 'Show whole map' }).click();
+      }
+    });
+  });
+}
+
+test('the note about the page does not cover the selected person', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const { sixtyPeople } = FIXTURES;
+  await openDocument(page, {
+    ...sixtyPeople,
+    page: { ...sixtyPeople.page, paper: 'a4', orientation: 'portrait' },
+  });
+  const note = page.getByRole('button', { name: 'Dismiss' });
+  await expect(note).toBeVisible();
+  const { name } = sixtyPeople.people.find(
+    ({ id }) => id === sixtyPeople.centerPersonId
+  )!;
+  await card(page, name).click();
+  await expectRecognisable(page, name);
+  await page.getByRole('button', { name: 'Close details' }).click();
+  await expect(note).toBeVisible();
+});

@@ -76,7 +76,7 @@ function OpenEditor({
             ref={focusWhenShown}
             tabIndex={-1}
             aria-label="Map"
-            className="relative min-h-32 min-w-0 flex-1 overflow-auto focus:outline-none"
+            className="relative min-h-32 min-w-0 flex-1 overflow-auto focus:outline-none short:min-h-24"
           >
             <MapCanvas />
           </main>
