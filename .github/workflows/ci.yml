@@ -35,7 +35,7 @@ jobs:
 
       - name: Lint
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm lint --max-warnings=0
+        run: pnpm lint
 
       - name: Types
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

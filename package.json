@@ -6,14 +6,14 @@
     "dev": "node scripts/check-port.mjs 3777 && next dev --hostname localhost --port 3777",
     "build": "next build",
     "start": "node scripts/check-port.mjs 3777 && node scripts/serve-export.mjs 3777",
-    "lint": "eslint",
+    "lint": "eslint --max-warnings 0",
     "check-types": "next typegen && tsc --noEmit",
     "prettier": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "react-doctor": "react-doctor --no-telemetry",
-    "react-doctor:check": "react-doctor --no-telemetry --no-supply-chain --scope full --blocking warning"
+    "react-doctor:check": "react-doctor --no-telemetry --scope full --blocking warning"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
