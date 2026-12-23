@@ -157,6 +157,18 @@ describe('editor store', () => {
       expectOnlyTheEdit();
     });
 
+    it('stores the text from before the clearing', async () => {
+      rename('T', 'title');
+      await store.flush();
+      expect((await storedDocument()).title).toBe('T');
+      clear();
+      await store.flush();
+      expect((await storedDocument()).title).toBe('Test map');
+      rename('T', 'title');
+      await store.flush();
+      expect((await storedDocument()).title).toBe('T');
+    });
+
     it('undo takes back a clearing at once', () => {
       clear();
       store.undo();

@@ -200,7 +200,10 @@ export async function openEditor(
       const wasInvalid = invalidText !== null;
       invalidText = null;
       moveTo(recordEdit(history, document, field));
-      if (wasInvalid) publish();
+      if (wasInvalid && !isClosed) {
+        autosave.schedule(history.present);
+        publish();
+      }
       return null;
     } catch (error) {
       if (error instanceof ModelError) return error;
@@ -234,6 +237,9 @@ export async function openEditor(
       if (isClosed) return;
       if (invalidText?.field !== text.field) takeBackInvalidText();
       invalidText = text;
+      // Never leaves a half-deleted name behind when the tab closes now.
+      const { present } = revertField(history, text.field);
+      if (present !== history.present) autosave.schedule(present);
       publish();
     },
     endField() {
