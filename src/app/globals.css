@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f7f3ea;
+  --color-card: #fffdf8;
+  --color-line: #d9d0bf;
+  --color-ink: #2b2723;
+  --color-ink-muted: #665e54;
+  --color-accent: #47665a;
+  --color-on-accent: #ffffff;
+}
+
+@theme inline {
+  --font-sans: var(--font-map-sans);
+  --font-serif: var(--font-map-serif);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+  }
+}
