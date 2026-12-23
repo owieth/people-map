@@ -4,6 +4,7 @@ import {
   type Gender,
   LIMITS,
   type Person,
+  type PersonId,
   removePerson,
   updatePerson,
 } from '@/model';
@@ -18,7 +19,7 @@ import { BirthdayField } from './birthday-field';
 import { EditedTextField } from './edited-text-field';
 import { FamilySection } from './family-section';
 import { MembershipSection } from './membership-section';
-import { namePeople } from './person-names';
+import { namePeople, type PersonName } from './person-names';
 import { PhotoField } from './photo-field';
 import { describeRemoval } from './removal';
 import { Section } from './section';
@@ -89,6 +90,7 @@ export function PersonDetails({
   const store = useEditorStore();
   const document = useEditorState(state => state.document);
   const isCenter = person.id === document.centerPersonId;
+  const names = namePeople(document, labels);
   const derivedLabel = person.customLabel
     ? deriveRelationshipLabels(
         updatePerson(document, person.id, { customLabel: undefined })
@@ -148,12 +150,9 @@ export function PersonDetails({
           This person has died
         </label>
       </div>
-      <FamilySection
-        personId={person.id}
-        names={namePeople(document, labels)}
-      />
+      <FamilySection personId={person.id} names={names} />
       <MembershipSection personId={person.id} />
-      <DeletePerson person={person} isCenter={isCenter} />
+      <DeletePerson person={person} names={names} isCenter={isCenter} />
     </>
   );
 }
@@ -166,14 +165,16 @@ const mapRef = {
 
 function DeletePerson({
   person,
+  names,
   isCenter,
 }: {
   readonly person: Person;
+  readonly names: ReadonlyMap<PersonId, PersonName>;
   readonly isCenter: boolean;
 }) {
   const store = useEditorStore();
   const document = useEditorState(state => state.document);
-  const removed = describeRemoval(document, person.id);
+  const removed = describeRemoval(document, person.id, names);
   return (
     <Section title="Delete">
       {isCenter ? (
@@ -187,7 +188,7 @@ function DeletePerson({
               Delete this person
             </Button>
           }
-          title={`Delete ${person.name}?`}
+          title={`Delete ${names.get(person.id)?.distinct ?? person.name}?`}
           description={
             <>
               {removed.length > 0 && (

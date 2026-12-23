@@ -97,6 +97,8 @@ export function explainRejectedLink(
   person: string,
   other: string
 ): string {
+  if (code === 'duplicate-link' && kind === 'sibling')
+    return `${other} and ${person} are already siblings.`;
   if (code === 'duplicate-link') {
     return `${other} is already linked to ${person} this way. You can change that link in the list above.`;
   }

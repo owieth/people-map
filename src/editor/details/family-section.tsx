@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useRef, useState } from 'react';
 import {
   createFamilyIndex,
+  type MapDocument,
   type ParentLinkType,
   type PartnerLinkType,
   type PersonId,
@@ -204,7 +205,13 @@ function AddLinkForm({ personId, names }: FamilySectionProps) {
   const [parentType, setParentType] = useState<ParentLinkType>('biological');
   const [partnerType, setPartnerType] = useState<PartnerLinkType>('partner');
   const [otherId, setOtherId] = useState<PersonId | null>(null);
-  const [problem, setProblem] = useState<string>();
+  const document = useEditorState(state => state.document);
+  const [rejection, setRejection] = useState<{
+    readonly text: string;
+    readonly document: MapDocument;
+  }>();
+  // Out of date as soon as the map changes.
+  const problem = rejection?.document === document ? rejection.text : undefined;
   const others = [...names.values()].filter(({ id }) => id !== personId);
   const other = otherId === null ? undefined : names.get(otherId);
 
@@ -217,7 +224,7 @@ function AddLinkForm({ personId, names }: FamilySectionProps) {
   function add(event: FormEvent) {
     event.preventDefault();
     if (!other) {
-      setProblem('Choose a person first.');
+      setRejection({ text: 'Choose a person first.', document });
       formRef.current?.querySelector('input')?.focus();
       return;
     }
@@ -225,11 +232,12 @@ function AddLinkForm({ personId, names }: FamilySectionProps) {
       addRelation(map, personId, other.id, newRelation())
     );
     if (error) {
-      const person = names.get(personId)?.name ?? '';
-      setProblem(explainRejectedLink(error, kind, person, other.name));
+      const person = names.get(personId)?.distinct ?? '';
+      const text = explainRejectedLink(error, kind, person, other.distinct);
+      setRejection({ text, document });
       return;
     }
-    setProblem(undefined);
+    setRejection(undefined);
     setOtherId(null);
   }
 
@@ -253,7 +261,7 @@ function AddLinkForm({ personId, names }: FamilySectionProps) {
         value={other ?? null}
         onChange={person => {
           setOtherId(person?.id ?? null);
-          setProblem(undefined);
+          setRejection(undefined);
         }}
       />
       <div className="grid grid-cols-2 gap-2">
@@ -263,7 +271,7 @@ function AddLinkForm({ personId, names }: FamilySectionProps) {
           options={RELATION_OPTIONS}
           onChange={next => {
             setKind(next);
-            setProblem(undefined);
+            setRejection(undefined);
           }}
         />
         {(kind === 'parent' || kind === 'child') && (

@@ -30,6 +30,8 @@ export interface PersonName {
   readonly hint: string;
   /** Both in one line. */
   readonly full: string;
+  /** The name alone, or `full` when others share it. For use in sentences. */
+  readonly distinct: string;
 }
 
 function formatBirthday({ day, month, year }: Birthday): string {
@@ -84,12 +86,17 @@ export function namePeople(
   const sorted = [...document.people].sort(compareByOrder);
   const names = new Map<PersonId, PersonName>();
 
-  function setName(person: Person, hint: string): void {
+  function setName(person: Person, hint: string, isShared: boolean): void {
     const full = hint ? `${person.name} (${hint})` : person.name;
-    names.set(person.id, { id: person.id, name: person.name, hint, full });
+    const { id, name } = person;
+    names.set(id, { id, name, hint, full, distinct: isShared ? full : name });
   }
 
-  function tellApart(namesakes: readonly Person[], detailCount: number): void {
+  function tellApart(
+    namesakes: readonly Person[],
+    detailCount: number,
+    isShared: boolean
+  ): void {
     const hintOf = (person: Person) =>
       detailsOf(person).slice(0, detailCount).join(' · ');
     const hasMore = namesakes.some(
@@ -100,16 +107,20 @@ export function namePeople(
         lookalikes.forEach((person, index) => {
           const number =
             lookalikes.length > 1 ? `number ${index + 1}` : undefined;
-          setName(person, [hintOf(person), number].filter(isText).join(' · '));
+          setName(
+            person,
+            [hintOf(person), number].filter(isText).join(' · '),
+            isShared
+          );
         });
-      } else tellApart(lookalikes, detailCount + 1);
+      } else tellApart(lookalikes, detailCount + 1, isShared);
     }
   }
 
   for (const namesakes of groupBy(sorted, person =>
     person.name.trim().toLowerCase()
   )) {
-    tellApart(namesakes, 1);
+    tellApart(namesakes, 1, namesakes.length > 1);
   }
   return names;
 }

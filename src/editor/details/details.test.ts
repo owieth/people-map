@@ -135,19 +135,22 @@ describe('family links', () => {
   it.each<NewRelation>([
     { kind: 'parent', type: 'step' },
     { kind: 'partner', type: 'married' },
-    { kind: 'sibling' },
   ])('explains a second link of the kind $kind', relation => {
     const map = addRelation(people, 'a', 'b', relation);
     expect(explain(map, relation)).toMatch(/^Ben is already linked to Ada/);
   });
 
-  it('explains siblings who are joined through someone else', () => {
+  it('explains a second sibling link', () => {
+    const map = addRelation(people, 'a', 'b', sibling);
+    expect(explain(map, sibling)).toBe('Ben and Ada are already siblings.');
+  });
+
+  it('links siblings directly who are joined through someone else', () => {
     const map = applySteps(
       people,
       current => addSiblingLink(current, { id: '1', personIds: ['a', 'c'] }),
       current => addSiblingLink(current, { id: '2', personIds: ['c', 'b'] })
     );
-    expect(explain(map, sibling)).toBeUndefined();
     expect(siblingsOf(addRelation(map, 'a', 'b', sibling), 'a')).toEqual([
       'b',
       'c',
@@ -194,9 +197,26 @@ describe('readDraft', () => {
 describe('describeRemoval', () => {
   it('lists the links, groups and photo that go with a person', () => {
     const map = FIXTURES.relativeColleague;
-    const [links, groups] = describeRemoval(map, 'sister');
+    const [links, groups] = describeRemoval(map, 'sister', nameAll(map));
     expect(links).toBe('the family links to Martin Hale');
     expect(groups).toMatch(/^the place in /);
-    expect(describeRemoval(buildMap(), 'center')).toEqual([]);
+    const lonely = buildMap();
+    expect(describeRemoval(lonely, 'center', nameAll(lonely))).toEqual([]);
+  });
+
+  it('tells relatives with the same name apart', () => {
+    const map = applySteps(
+      buildMap(),
+      current => addPerson(current, { id: 'a', name: 'Ada', job: 'Baker' }),
+      current => addPerson(current, { id: 'b', name: 'Ada', job: 'Cook' }),
+      current => addPerson(current, { id: 'c', name: 'Cleo' }),
+      ...['a', 'b'].map(
+        id => (current: MapDocument) =>
+          addRelation(current, 'c', id, { kind: 'child', type: 'biological' })
+      )
+    );
+    expect(describeRemoval(map, 'c', nameAll(map))).toEqual([
+      'the family links to Ada (Baker) and Ada (Cook)',
+    ]);
   });
 });

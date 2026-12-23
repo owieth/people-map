@@ -1,11 +1,13 @@
 import { createFamilyIndex, type MapDocument, type PersonId } from '@/model';
+import type { PersonName } from './person-names';
 
 const LIST = new Intl.ListFormat('en-GB');
 
 /** What disappears together with a person, one sentence part per entry. */
 export function describeRemoval(
   document: MapDocument,
-  personId: PersonId
+  personId: PersonId,
+  names: ReadonlyMap<PersonId, PersonName>
 ): readonly string[] {
   const family = createFamilyIndex(document);
   const relatives = [
@@ -22,7 +24,10 @@ export function describeRemoval(
     .linkedSiblingsOf(personId)
     .filter(person => linkedIds.has(person.id));
   const linked = new Map(
-    [...relatives, ...siblings].map(person => [person.id, person.name])
+    [...relatives, ...siblings].map(person => [
+      person.id,
+      names.get(person.id)?.distinct ?? person.name,
+    ])
   );
   const groupIds = new Set(
     document.memberships
