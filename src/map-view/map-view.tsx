@@ -47,6 +47,8 @@ export interface MapViewProps {
    * the SVG, so they never reach print or export.
    */
   overlay?: ReactNode;
+  /** A short message at the lower edge, next to the zoom buttons. */
+  notice?: ReactNode;
   className?: string;
 }
 
@@ -59,20 +61,21 @@ export function MapView({
   onSelectPerson,
   onDropFiles,
   overlay,
+  notice,
   className,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const area = getMapArea(layout);
+  const findCard = (personId: PersonId | null) =>
+    layout.cards.find(card => card.personId === personId);
+  const rectOf = (personId: PersonId | null) => findCard(personId)?.rect;
+
+  const controlsRef = useRef<HTMLDivElement>(null);
   const { size, viewport, zoom, pan, fit, reveal, pointIn, ...pointer } =
-    useViewport(containerRef, area);
+    useViewport(containerRef, controlsRef, layout, selectedPersonId);
   const [focusedPersonId, setFocusedPersonId] = useState<PersonId | null>(null);
   const [dropTarget, setDropTarget] = useState<PersonId | 'empty' | null>(null);
 
   const leftWindowFrom = useRef<Element | null>(null);
-
-  const findCard = (personId: PersonId | null) =>
-    layout.cards.find(card => card.personId === personId);
-  const rectOf = (personId: PersonId | null) => findCard(personId)?.rect;
 
   // Removing the focused card sends no blur event.
   if (focusedPersonId !== null && !findCard(focusedPersonId))
@@ -191,7 +194,7 @@ export function MapView({
           width: size.width / viewport.scale,
           height: size.height / viewport.scale,
         }
-      : area;
+      : getMapArea(layout);
   const scale = viewport?.scale ?? 1;
 
   return (
@@ -236,11 +239,17 @@ export function MapView({
           </div>
         </MapViewportContext>
       )}
-      <ZoomControls
-        onZoomIn={() => zoom(ZOOM_STEP)}
-        onZoomOut={() => zoom(1 / ZOOM_STEP)}
-        onFit={fit}
-      />
+      <div
+        ref={controlsRef}
+        className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap-reverse items-end justify-end gap-2 pt-2 pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] *:pointer-events-auto print:hidden"
+      >
+        {notice}
+        <ZoomControls
+          onZoomIn={() => zoom(ZOOM_STEP)}
+          onZoomOut={() => zoom(1 / ZOOM_STEP)}
+          onFit={fit}
+        />
+      </div>
     </div>
   );
 }

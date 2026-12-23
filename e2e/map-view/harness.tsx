@@ -47,13 +47,23 @@ function layoutFixture(name: keyof typeof FIXTURES): LayoutResult {
   });
 }
 
+/** As when an edit moves everyone; the friend moves further. */
+const movedLayout: LayoutResult = {
+  ...layout,
+  cards: layout.cards.map(card => {
+    const x = card.rect.x + (card.personId === 'friend' ? 80 : 30);
+    return { ...card, rect: { ...card.rect, x } };
+  }),
+};
+
 function Screen() {
+  const [isMoved, setIsMoved] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [firstCard] = layout.cards;
   return (
     <div className="absolute inset-0">
       <MapView
-        layout={layout}
+        layout={isMoved ? movedLayout : layout}
         photos={photos}
         title="Example map"
         selectedPersonId={selected}
@@ -66,6 +76,11 @@ function Screen() {
             names: files.map(file => file.name),
             personId,
           })
+        }
+        notice={
+          <button type="button" onClick={() => setIsMoved(true)}>
+            Move everyone
+          </button>
         }
         overlay={
           <MapAnchor at={firstCard.rect}>

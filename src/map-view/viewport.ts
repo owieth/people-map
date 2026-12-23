@@ -1,4 +1,5 @@
 import type { CardLayout, LayoutResult, Point, Rect } from '@/layout';
+import type { PersonId } from '@/model';
 
 export interface Size {
   readonly width: number;
@@ -119,14 +120,16 @@ export function zoomAt(
 }
 
 const REVEAL_MARGIN = 16;
-/** Room for the zoom controls. */
-const REVEAL_MARGIN_BOTTOM = 72;
 
-/** The smallest move that brings `rect` fully on screen; none if it already is. */
+/**
+ * The smallest move that brings `rect` fully on screen, above `bottomInset`
+ * pixels of controls; none if it already is.
+ */
 export function revealRect(
   viewport: Viewport,
   rect: Rect,
-  size: Size
+  size: Size,
+  bottomInset = 0
 ): Viewport {
   const { scale } = viewport;
   const before = REVEAL_MARGIN / scale;
@@ -154,9 +157,66 @@ export function revealRect(
     rect.y,
     rect.height,
     size.height / scale,
-    REVEAL_MARGIN_BOTTOM / scale
+    (REVEAL_MARGIN + bottomInset) / scale
   );
   return x === viewport.x && y === viewport.y ? viewport : { x, y, scale };
+}
+
+function middleOf({ x, y, width, height }: Rect): Point {
+  return { x: x + width / 2, y: y + height / 2 };
+}
+
+export function isOnScreen(viewport: Viewport, rect: Rect, size: Size) {
+  const { x, y } = toScreen(viewport, rect);
+  return (
+    x >= 0 &&
+    y >= 0 &&
+    x + rect.width * viewport.scale <= size.width &&
+    y + rect.height * viewport.scale <= size.height
+  );
+}
+
+/**
+ * Keeps what the user is looking at in place when a new layout moves the cards:
+ * the preferred card if it is on screen, otherwise the one closest to the middle.
+ */
+export function followLayout(
+  viewport: Viewport,
+  size: Size,
+  before: LayoutResult,
+  after: LayoutResult,
+  preferredId: PersonId | null
+): Viewport {
+  const movedTo = new Map(after.cards.map(card => [card.personId, card.rect]));
+  const center = toLayout(viewport, {
+    x: size.width / 2,
+    y: size.height / 2,
+  });
+  const distance = ({ rect }: CardLayout) => {
+    const { x, y } = middleOf(rect);
+    return Math.hypot(x - center.x, y - center.y);
+  };
+  let anchor: CardLayout | undefined;
+  for (const card of before.cards) {
+    if (!movedTo.has(card.personId)) continue;
+    if (
+      card.personId === preferredId &&
+      isOnScreen(viewport, card.rect, size)
+    ) {
+      anchor = card;
+      break;
+    }
+    if (!anchor || distance(card) < distance(anchor)) anchor = card;
+  }
+  const target = anchor && movedTo.get(anchor.personId);
+  if (!anchor || !target) return viewport;
+  const from = middleOf(anchor.rect);
+  const to = middleOf(target);
+  return {
+    ...viewport,
+    x: viewport.x + to.x - from.x,
+    y: viewport.y + to.y - from.y,
+  };
 }
 
 export function findCardAt(
