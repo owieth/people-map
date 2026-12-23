@@ -157,20 +157,14 @@ function addSibling(
   );
 }
 
-/** With one current partner, the child belongs to both. */
 function addChild(
   map: MapDocument,
   personId: PersonId,
   childId: PersonId,
   createId: CreateId
 ): MapDocument {
-  const partners = createFamilyIndex(map)
-    .partnersOf(personId)
-    .filter(({ link }) => link.type === 'partner' || link.type === 'married');
-  const parentIds = [
-    personId,
-    ...(partners.length === 1 ? partners.map(({ person }) => person.id) : []),
-  ];
+  const otherParentId = findOtherParent(map, personId);
+  const parentIds = otherParentId ? [personId, otherParentId] : [personId];
   return parentIds.reduce(
     (current, parentId) =>
       addParentLink(current, {
@@ -181,4 +175,29 @@ function addChild(
       }),
     map
   );
+}
+
+/**
+ * The only current partner. Without any partner links, the only person they
+ * already have children with: "+ Mother" and "+ Father" do not link the two.
+ */
+function findOtherParent(
+  map: MapDocument,
+  personId: PersonId
+): PersonId | undefined {
+  const family = createFamilyIndex(map);
+  const partners = family.partnersOf(personId);
+  const candidates =
+    partners.length > 0
+      ? partners
+          .filter(({ link }) => ['partner', 'married'].includes(link.type))
+          .map(({ person }) => person.id)
+      : family
+          .childrenOf(personId)
+          .filter(({ link }) => link.type !== 'step')
+          .flatMap(({ person }) => knownParentsOf(map, person.id))
+          .map(({ person }) => person.id)
+          .filter(id => id !== personId);
+  const [only, ...others] = new Set(candidates);
+  return others.length === 0 ? only : undefined;
 }

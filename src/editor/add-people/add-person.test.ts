@@ -90,6 +90,15 @@ describe('addRelative', () => {
     expect(labelsOf(map).Ana).toBe('Sibling');
   });
 
+  it('gives a child of one parent to the other known parent too', () => {
+    const map = build(['mother', 'Mia'], ['father', 'Tom']);
+    const added = addRelative(map, 'Mia', 'child', 'Ben', () =>
+      crypto.randomUUID()
+    );
+    const ben = added.people.find(({ name }) => name === 'Ben');
+    expect(parentsOf(added, ben?.id ?? '')).toEqual(['Mia', 'Tom']);
+  });
+
   it('gives a child to the person and their only current partner', () => {
     const map = build(['partner', 'Sam'], ['child', 'Ivy']);
     expect(parentsOf(map, 'Ivy')).toEqual(['Sam', 'center']);
