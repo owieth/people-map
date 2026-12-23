@@ -3,12 +3,7 @@
 import { Download } from 'lucide-react';
 import { useState } from 'react';
 import type { MapDocument } from '@/model';
-import {
-  mapStorage,
-  type SaveInfo,
-  StorageError,
-  storageErrorText,
-} from '@/storage';
+import { mapStorage, type SaveInfo, StorageError } from '@/storage';
 import { Button, Dialog, DialogClose, ErrorText, usePending } from '@/ui';
 import { fileStatusText } from './file-status';
 import { createProjectFile, type ProjectFileDownload } from './transfer';
@@ -83,29 +78,29 @@ export function SaveToFile({
     const { document, revision } = await saveEdits();
     const file = await createProjectFile(document);
     download(file);
-    const marked =
-      revision === null ? undefined : await markSaved(document, revision);
-    if (marked) setExported(marked);
-    if (file.lostPhotoCount > 0)
-      return `The file was made, but this browser no longer has ${file.lostPhotoCount === 1 ? 'one of the photos' : `${file.lostPhotoCount} of the photos`}.`;
-    if (revision === null)
-      return 'The file was made with your latest changes. They are still not saved in this browser.';
-    return marked
-      ? undefined
-      : 'The file was made, but this browser could not note its date.';
+    const lost = file.lostPhotoCount;
+    const problems = [
+      revision === null &&
+        'Your latest changes are in it, but still not saved in this browser.',
+      lost > 0 &&
+        `${lost === 1 ? 'One photo is' : `${lost} photos are`} missing from it, because this browser could not read ${lost === 1 ? 'it' : 'them'}.`,
+    ].filter(problem => problem !== false);
+    // Only a complete file counts as a backup.
+    if (revision !== null && lost === 0) {
+      const marked = await markSaved(document, revision);
+      if (marked) setExported(marked);
+      else problems.push('This browser could not note its date.');
+    }
+    if (problems.length === 0) return undefined;
+    return ['The file was made.', ...problems].join(' ');
   }
 
   function saveFile() {
     setProblem(undefined);
     run(async () => {
-      try {
-        const next = await save();
-        setProblem(next);
-        if (next === undefined) setIsOpen(false);
-      } catch (error) {
-        if (!(error instanceof StorageError)) throw error;
-        setProblem(`No file was made. ${storageErrorText(error.code)}`);
-      }
+      const next = await save();
+      setProblem(next);
+      if (next === undefined) setIsOpen(false);
     });
   }
 

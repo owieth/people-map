@@ -176,3 +176,23 @@ test('a file can be made when the browser has no space left', async ({
     page.getByRole('dialog').getByText('still not saved in this browser')
   ).toBeVisible();
 });
+
+test('a file without all photos does not count as a backup', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open the sample map' }).click();
+  await expect(page.getByLabel('Map title')).toBeVisible();
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.getAll = () => {
+      throw new DOMException('Broken', 'UnknownError');
+    };
+  });
+  await saveToFile(page).click();
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save file' }).click();
+  await downloading;
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('24 photos are missing from it')).toBeVisible();
+  await expect(dialog.getByText('Not in a file yet.')).toBeVisible();
+});

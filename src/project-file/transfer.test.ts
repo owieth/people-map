@@ -451,10 +451,11 @@ describe('the file of a map being edited', () => {
     expect(document.people).toHaveLength(25);
   });
 
-  it('is not made when the photos cannot be read', async () => {
+  it('is made without photos when they cannot be read', async () => {
     const failure = new StorageError('unavailable', 'Broken');
     const broken = { loadMap: () => Promise.reject(failure) };
-    await expect(createProjectFile(edited, broken)).rejects.toBe(failure);
+    const file = await createProjectFile(edited, broken);
+    expect(file.lostPhotoCount).toBe(24);
   });
 });
 

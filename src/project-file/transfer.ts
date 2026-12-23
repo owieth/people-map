@@ -44,17 +44,15 @@ async function loadPhotos(
   try {
     return (await storage.loadMap(mapId)).photos;
   } catch (error) {
-    // The map was deleted in another tab, but this one can still save its text.
-    if (error instanceof StorageError && error.code === 'not-found')
-      return new Map();
-    throw error;
+    // A file without photos is better than no file.
+    if (!(error instanceof StorageError)) throw error;
+    return new Map();
   }
 }
 
 /**
  * Takes the document from the editor and only the photos from storage, so a file
- * can be made even when the latest edits cannot be stored.
- * Rejects with a `StorageError`.
+ * can be made even when storage fails.
  */
 export async function createProjectFile(
   document: MapDocument,
