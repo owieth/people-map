@@ -2,6 +2,7 @@
 
 import { type FormEvent, useRef, useState } from 'react';
 import { type MapDocument, type MapId, ModelError } from '@/model';
+import { ImportButton } from '@/project-file';
 import { mapStorage, requestPersistentStorage } from '@/storage';
 import { Button, ErrorText, TextField, usePending } from '@/ui';
 import { MAX_NAME_LENGTH, newMapFor } from './create-map';
@@ -68,6 +69,7 @@ export function NewMapForm({
         Create map
       </Button>
       <OpenSampleButton onCreated={onCreated} />
+      <ImportButton onImported={onCreated} />
       <div className="basis-full empty:hidden">
         <ErrorText>{failure}</ErrorText>
       </div>

@@ -7,6 +7,7 @@ import { type StorageError, storageErrorText } from '@/storage';
 import { DetailsPanel } from './details/details-panel';
 import { GroupsButton } from './details/groups-button';
 import { EditorContext } from './editor-context';
+import { FileControl } from './file-control';
 import { focusWhenShown, MAP_ELEMENT_ID } from './focus-when-shown';
 import { LeaveLink } from './leave-link';
 import { MapCanvas } from './map-canvas';
@@ -52,6 +53,7 @@ function OpenEditor({
           </div>
           <SaveState />
           <GroupsButton />
+          <FileControl />
           <UndoButtons />
         </header>
         <SaveProblem onReload={onReload} />
