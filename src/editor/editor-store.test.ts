@@ -60,21 +60,21 @@ afterEach(async () => {
 
 describe('editor store', () => {
   it('restores a deleted person with links, group and photo by one undo', async () => {
-    store.selectPerson('ada');
+    store.select({ kind: 'person', personId: 'ada' });
     expect(store.edit(map => removePerson(map, 'ada'))).toBeNull();
-    const { document, selectedPersonId } = store.getState();
+    const { document, selection } = store.getState();
     expect(document.people).toHaveLength(2);
     expect(document.parentLinks).toEqual([]);
     expect(document.partnerLinks).toEqual([]);
     expect(document.memberships).toEqual([]);
-    expect(selectedPersonId).toBeNull();
+    expect(selection).toBeNull();
     await store.flush();
 
     store.undo();
     await store.flush();
     expect(store.getState()).toMatchObject({
       document: family,
-      selectedPersonId: 'ada',
+      selection: { kind: 'person', personId: 'ada' },
       canUndo: false,
       canRedo: true,
     });
@@ -159,9 +159,15 @@ describe('editor store', () => {
     expect((await storedDocument()).title).toBe('Theirs');
   });
 
+  const setPhoto = (map: typeof family, photoId: string) =>
+    updatePerson(map, 'ada', { photoId });
+  const photoOfAda = () =>
+    store.getState().document.people.find(person => person.id === 'ada')
+      ?.photoId ?? '';
+
   it('stores a new photo and keeps the replaced one for undo', async () => {
-    const photoId = await store.addPhoto(new Blob(['new face']));
-    store.edit(map => updatePerson(map, 'ada', { photoId }));
+    expect(await store.addPhoto(new Blob(['new face']), setPhoto)).toBeNull();
+    const photoId = photoOfAda();
     await store.flush();
     store.undo();
     expect(store.getState().document).toEqual(family);
@@ -176,15 +182,49 @@ describe('editor store', () => {
     ]);
   });
 
+  it('saves a photo that is still being stored when the map closes', async () => {
+    const adding = store.addPhoto(new Blob(['late']), setPhoto);
+    expect(store.hasUnsavedEdits()).toBe(true);
+    await store.close();
+    expect(await adding).toBeNull();
+    const { document, photos } = await storage.loadMap('map');
+    expect(document.people).toContainEqual(
+      expect.objectContaining({ id: 'ada', photoId: photoOfAda() })
+    );
+    expect(await photos.get(photoOfAda())?.text()).toBe('late');
+  });
+
+  it('ignores edits and photos after it closed', async () => {
+    await store.close();
+    rename('Late');
+    expect(await store.addPhoto(new Blob(['late']), setPhoto)).toBeNull();
+    await store.flush();
+    const stored = await storage.loadMap('map');
+    expect(stored.document).toEqual(family);
+    expect(stored.photos.size).toBe(1);
+    expect(store.hasUnsavedEdits()).toBe(false);
+  });
+
   it('reports a photo that cannot be stored', async () => {
     vi.spyOn(storage, 'addPhoto').mockRejectedValue(
       new StorageError('full', 'Full')
     );
     const before = store.getState();
-    await expect(store.addPhoto(new Blob(['x']))).rejects.toMatchObject({
-      code: 'full',
-    });
+    await expect(
+      store.addPhoto(new Blob(['x']), setPhoto)
+    ).rejects.toMatchObject({ code: 'full' });
     expect(store.getState()).toBe(before);
+    expect(store.hasUnsavedEdits()).toBe(false);
+  });
+
+  it('does not hold on to edits of a deleted map', async () => {
+    await storage.deleteMap('map');
+    rename('A');
+    await store.flush();
+    expect(store.getState().saveStatus).toMatchObject({
+      error: { code: 'not-found' },
+    });
+    expect(store.hasUnsavedEdits()).toBe(false);
   });
 
   it('tells subscribers about changes only', () => {
@@ -193,7 +233,6 @@ describe('editor store', () => {
     rename('Test map');
     store.endField();
     store.undo();
-    store.selectPerson(null);
     expect(listener).not.toHaveBeenCalled();
     rename('A');
     expect(listener).toHaveBeenCalled();

@@ -6,7 +6,7 @@ import type { MapId } from '@/model';
 import { type StorageError, storageErrorText } from '@/storage';
 import { DetailsPanel } from './details/details-panel';
 import { EditorContext } from './editor-context';
-import { focusWhenShown } from './focus-when-shown';
+import { focusWhenShown, MAP_ELEMENT_ID } from './focus-when-shown';
 import { LeaveLink } from './leave-link';
 import { MapCanvas } from './map-canvas';
 import { MapTitle } from './map-title';
@@ -55,6 +55,7 @@ function OpenEditor({
         <SaveProblem onReload={onReload} />
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <main
+            id={MAP_ELEMENT_ID}
             ref={focusWhenShown}
             tabIndex={-1}
             aria-label="Map"

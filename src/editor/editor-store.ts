@@ -18,14 +18,28 @@ import {
   type History,
   recordEdit,
   redo,
+  revertField,
   undo,
 } from './history';
+
+/** What the details panel shows. */
+export type Selection =
+  | { readonly kind: 'person'; readonly personId: PersonId }
+  | { readonly kind: 'groups' };
+
+/** Files on their way into the crop dialog. */
+export interface PhotoRequest {
+  readonly files: readonly File[];
+  /** Null to create a new person for the photo. */
+  readonly personId: PersonId | null;
+}
 
 export interface EditorState {
   /** Its `revision` is out of date after a save; use `saveInfo.revision`. */
   readonly document: MapDocument;
-  /** Null when nobody is selected, or the selected person is not on the map. */
-  readonly selectedPersonId: PersonId | null;
+  /** Null when nothing is selected, or the selected person is not on the map. */
+  readonly selection: Selection | null;
+  readonly photoRequest: PhotoRequest | null;
   /** An image URL for every photo undo or redo can show. */
   readonly photoUrls: ReadonlyMap<PhotoId, string>;
   readonly canUndo: boolean;
@@ -56,19 +70,30 @@ export interface EditorStore {
   ) => ModelError | null;
   /** Call it when a text field loses the focus. */
   readonly endField: () => void;
+  /** Takes back what was typed in the open field, such as when it ends up invalid. */
+  readonly revertField: () => void;
   readonly undo: () => void;
   readonly redo: () => void;
-  readonly selectPerson: (personId: PersonId | null) => void;
+  readonly select: (selection: Selection | null) => void;
+  /** Drops, the file picker and paste all go through here; null ends the request. */
+  readonly requestPhoto: (request: PhotoRequest | null) => void;
   /**
-   * Stores a photo that is ready to show, and resolves with its new id for
-   * `updatePerson`. Rejects with a `StorageError`. An unused photo is deleted
-   * when the map closes.
+   * Stores a photo that is ready to show, then makes the edit that uses it:
+   * `addPhoto(blob, (map, photoId) => updatePerson(map, id, { photoId }))`.
+   * Leaving the map waits for it. Rejects with a `StorageError`.
    */
-  readonly addPhoto: (photo: Blob) => Promise<PhotoId>;
+  readonly addPhoto: (
+    photo: Blob,
+    change: (document: MapDocument, photoId: PhotoId) => MapDocument
+  ) => Promise<ModelError | null>;
   /** Saves now, for example before an export. Never rejects. */
   readonly flush: () => Promise<AutosaveStatus>;
+  /** False for edits that can never be saved, because the map was deleted. */
   readonly hasUnsavedEdits: () => boolean;
-  /** Saves and closes the map. The store cannot be used afterwards. */
+  /**
+   * Saves if possible and closes the map; edits that cannot be saved are lost.
+   * Later edits do nothing.
+   */
   readonly close: () => Promise<void>;
 }
 
@@ -86,17 +111,24 @@ export async function openEditor(
 
   const listeners = new Set<() => void>();
   let history = createHistory(session.document);
-  let selection: PersonId | null = null;
+  let selection: Selection | null = null;
+  let photoRequest: PhotoRequest | null = null;
+  let isClosed = false;
+  const pendingPhotos = new Set<Promise<unknown>>();
   let saveStatus: AutosaveStatus = { state: 'saved' };
   let saveInfo = session.info;
   let state = readState();
 
   function readState(): EditorState {
     const document = history.present;
-    const isOnMap = document.people.some(person => person.id === selection);
+    const personId = selection?.kind === 'person' ? selection.personId : null;
+    const isGone =
+      personId !== null &&
+      !document.people.some(person => person.id === personId);
     return {
       document,
-      selectedPersonId: isOnMap ? selection : null,
+      selection: isGone ? null : selection,
+      photoRequest,
       photoUrls,
       canUndo: history.past.length > 0,
       canRedo: history.future.length > 0,
@@ -123,12 +155,36 @@ export async function openEditor(
   });
 
   function moveTo(next: History): void {
-    if (next === history) return;
+    if (isClosed || next === history) return;
     const isEdited = next.present !== history.present;
     history = next;
     if (!isEdited) return;
     autosave.schedule(history.present);
     publish();
+  }
+
+  const edit: EditorStore['edit'] = (change, { field } = {}) => {
+    try {
+      moveTo(recordEdit(history, change(history.present), field));
+      return null;
+    } catch (error) {
+      if (error instanceof ModelError) return error;
+      throw error;
+    }
+  };
+
+  async function storePhoto(photo: Blob): Promise<PhotoId> {
+    const photoId = crypto.randomUUID();
+    await storage.addPhoto(mapId, photoId, photo);
+    photoUrls = new Map(photoUrls).set(photoId, URL.createObjectURL(photo));
+    publish();
+    return photoId;
+  }
+
+  async function flush(): Promise<AutosaveStatus> {
+    // Without photos on their way, the save has to start before the tab is gone.
+    if (pendingPhotos.size > 0) await Promise.allSettled(pendingPhotos);
+    return autosave.flush();
   }
 
   return {
@@ -137,37 +193,47 @@ export async function openEditor(
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    edit(change, { field } = {}) {
-      try {
-        moveTo(recordEdit(history, change(history.present), field));
-        return null;
-      } catch (error) {
-        if (error instanceof ModelError) return error;
-        throw error;
-      }
-    },
+    edit,
     endField: () => moveTo(closeField(history)),
+    revertField: () => moveTo(revertField(history)),
     undo: () => moveTo(undo(history)),
     redo: () => moveTo(redo(history)),
-    selectPerson(personId) {
-      if (personId === selection) return;
-      selection = personId;
+    select(next) {
+      selection = next;
       publish();
     },
-    async addPhoto(photo) {
-      const photoId = crypto.randomUUID();
-      await storage.addPhoto(mapId, photoId, photo);
-      photoUrls = new Map(photoUrls).set(photoId, URL.createObjectURL(photo));
+    requestPhoto(request) {
+      photoRequest = request;
       publish();
-      return photoId;
     },
-    flush: autosave.flush,
-    hasUnsavedEdits: autosave.hasUnsavedEdits,
+    async addPhoto(photo, change) {
+      if (isClosed) return null;
+      const adding = storePhoto(photo).then(photoId =>
+        edit(document => change(document, photoId))
+      );
+      pendingPhotos.add(adding);
+      try {
+        return await adding;
+      } finally {
+        pendingPhotos.delete(adding);
+      }
+    },
+    flush,
+    hasUnsavedEdits() {
+      if (isClosed) return false;
+      const isMapGone =
+        saveStatus.state === 'failed' && saveStatus.error.code === 'not-found';
+      return (
+        pendingPhotos.size > 0 || (autosave.hasUnsavedEdits() && !isMapGone)
+      );
+    },
     async close() {
-      await autosave.flush();
+      if (isClosed) return;
+      await flush();
+      isClosed = true;
       listeners.clear();
       for (const url of photoUrls.values()) URL.revokeObjectURL(url);
-      await session.close({ keepPhotos: autosave.hasUnsavedEdits() });
+      await session.close();
     },
   };
 }

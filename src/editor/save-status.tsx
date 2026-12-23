@@ -1,8 +1,9 @@
 'use client';
 
 import { type StorageErrorCode, storageErrorText } from '@/storage';
-import { Button, ConfirmDialog } from '@/ui';
+import { Button, ConfirmDialog, usePending } from '@/ui';
 import { useEditorState, useEditorStore } from './editor-context';
+import { focusMap } from './focus-when-shown';
 
 const LABELS = { saved: 'Saved', saving: 'Saving…', failed: 'Not saved' };
 
@@ -37,6 +38,15 @@ export function SaveProblem({
 }) {
   const store = useEditorStore();
   const status = useEditorState(({ saveStatus }) => saveStatus);
+  const [isRetrying, run] = usePending();
+
+  function retry() {
+    run(async () => {
+      const { state } = await store.flush();
+      if (state === 'saved') focusMap();
+    });
+  }
+
   if (status.state !== 'failed') return null;
   const { code } = status.error;
   const canRetry = code === 'full' || code === 'unavailable';
@@ -49,8 +59,13 @@ export function SaveProblem({
         {storageErrorText(code)} {CONSEQUENCES[code]}
       </p>
       {canRetry && (
-        <Button size="small" onClick={() => void store.flush()}>
-          Try again
+        <Button
+          size="small"
+          disabled={isRetrying}
+          focusableWhenDisabled
+          onClick={retry}
+        >
+          {isRetrying ? 'Trying…' : 'Try again'}
         </Button>
       )}
       {code === 'stale' && (
@@ -59,6 +74,10 @@ export function SaveProblem({
           title="Load the saved version?"
           description="The map opens as it was saved in the other tab. The changes in this tab that are not saved are lost."
           confirmLabel="Load it"
+          onConfirm={async () => {
+            await store.close();
+            return undefined;
+          }}
           onConfirmed={onReload}
         />
       )}

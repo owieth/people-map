@@ -2,54 +2,58 @@
 
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
-import { Button, ConfirmDialog } from '@/ui';
-import { useEditorState, useEditorStore } from './editor-context';
-
-const CONTENT = (
-  <>
-    <ArrowLeft aria-hidden className="size-5" />
-    <span className="max-sm:sr-only">All maps</span>
-  </>
-);
+import { useRef, useState } from 'react';
+import { ConfirmDialog, usePending } from '@/ui';
+import { useEditorStore } from './editor-context';
 
 /** Saves before leaving, and asks when that fails. */
 export function LeaveLink({ onLeave }: { readonly onLeave: () => void }) {
   const store = useEditorStore();
-  const hasFailed = useEditorState(
-    ({ saveStatus }) => saveStatus.state === 'failed'
-  );
+  const [isAsking, setIsAsking] = useState(false);
+  const [, run] = usePending();
+  const linkRef = useRef<HTMLAnchorElement>(null);
 
-  async function saveAndLeave() {
-    const status = await store.flush();
-    if (status.state === 'saved') onLeave();
+  function saveAndLeave() {
+    run(async isMounted => {
+      await store.flush();
+      if (!isMounted()) return;
+      if (store.hasUnsavedEdits()) setIsAsking(true);
+      else onLeave();
+    });
   }
 
-  if (hasFailed) {
-    return (
+  async function discard() {
+    await store.close();
+    return undefined;
+  }
+
+  return (
+    <>
+      <Link
+        ref={linkRef}
+        href="/"
+        onNavigate={event => {
+          if (!store.hasUnsavedEdits()) return;
+          event.preventDefault();
+          saveAndLeave();
+        }}
+        className="inline-flex h-11 shrink-0 items-center gap-2 rounded-md px-3 text-ink-muted hover:bg-line/40 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <ArrowLeft aria-hidden className="size-5" />
+        <span className="max-sm:sr-only">All maps</span>
+      </Link>
       <ConfirmDialog
-        trigger={
-          <Button variant="quiet" className="px-3 font-normal">
-            {CONTENT}
-          </Button>
-        }
+        open={isAsking}
+        onOpenChange={open => {
+          setIsAsking(open);
+          if (!open) linkRef.current?.focus();
+        }}
         title="Leave without saving?"
         description="Your latest changes to this map could not be saved. They are lost when you leave."
         confirmLabel="Leave"
+        onConfirm={discard}
         onConfirmed={onLeave}
       />
-    );
-  }
-  return (
-    <Link
-      href="/"
-      onNavigate={event => {
-        if (!store.hasUnsavedEdits()) return;
-        event.preventDefault();
-        void saveAndLeave();
-      }}
-      className="inline-flex h-11 shrink-0 items-center gap-2 rounded-md px-3 text-ink-muted hover:bg-line/40 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-    >
-      {CONTENT}
-    </Link>
+    </>
   );
 }
