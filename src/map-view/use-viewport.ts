@@ -6,10 +6,14 @@ import {
   type PointerEvent,
   type RefObject,
 } from 'react';
-import type { Point, Rect } from '@/layout';
+import type { LayoutResult, Point, Rect } from '@/layout';
+import type { PersonId } from '@/model';
 import {
   clampViewport,
   fitViewport,
+  followLayout,
+  getMapArea,
+  isOnScreen,
   panBy,
   revealRect,
   zoomAt,
@@ -48,10 +52,12 @@ function wheelUnit({ deltaMode }: WheelEvent, pageHeight: number): number {
 /** Zoom and pan by wheel, trackpad, pointer and touch. */
 export function useViewport(
   containerRef: RefObject<HTMLElement | null>,
-  area: Rect,
-  /** Stays on screen when the view gets smaller, as when a panel opens. */
-  keepVisible?: Rect
+  /** Covers the lower edge of the view, so nothing is revealed behind it. */
+  controlsRef: RefObject<HTMLElement | null>,
+  layout: LayoutResult,
+  selectedPersonId: PersonId | null
 ) {
+  const area = getMapArea(layout);
   const [size, setSize] = useState<Size | null>(null);
   // While null the whole map is shown, also after a resize.
   const [moved, setMoved] = useState<Viewport | null>(null);
@@ -63,6 +69,16 @@ export function useViewport(
     viewport
       ? clampViewport(viewport, area, within)
       : fitViewport(area, within);
+
+  // While drawing, so no frame shows the cards in the wrong place.
+  const [placedLayout, setPlacedLayout] = useState(layout);
+  if (layout !== placedLayout) {
+    setPlacedLayout(layout);
+    if (moved && size)
+      setMoved(
+        followLayout(moved, size, placedLayout, layout, selectedPersonId)
+      );
+  }
 
   const viewport = size && place(moved, size);
 
@@ -83,6 +99,26 @@ export function useViewport(
         height,
       })
     );
+
+  const reveal = (rect: Rect) => {
+    const bottomInset = controlsRef.current?.offsetHeight ?? 0;
+    change((current, within) =>
+      // The fitted map shows everything already.
+      moved === null && isOnScreen(current, rect, within)
+        ? current
+        : revealRect(current, rect, within, bottomInset)
+    );
+  };
+
+  const selectedRect = layout.cards.find(
+    card => card.personId === selectedPersonId
+  )?.rect;
+  const isSelectedOnMap = selectedRect !== undefined;
+  const revealSelected = useEffectEvent(() => {
+    if (selectedRect) reveal(selectedRect);
+  });
+  // A new person is selected before the layout has a card for them.
+  useEffect(() => revealSelected(), [selectedPersonId, isSelectedOnMap]);
 
   const pointIn = (event: { clientX: number; clientY: number }): Point => {
     const box = containerRef.current?.getBoundingClientRect();
@@ -118,13 +154,25 @@ export function useViewport(
     lastGestureScale.current = scale;
   });
 
-  const onResize = useEffectEvent((size: Size | null) => {
-    setSize(size);
-    if (!size || !keepVisible) return;
+  const onResize = useEffectEvent((next: Size | null) => {
+    setSize(next);
+    // A panel that opens must not hide the selected card.
+    const wasVisible =
+      size &&
+      viewport &&
+      selectedRect &&
+      isOnScreen(viewport, selectedRect, size);
+    if (!next || !wasVisible) return;
+    const bottomInset = controlsRef.current?.offsetHeight ?? 0;
     setMoved(
       current =>
         current &&
-        revealRect(clampViewport(current, area, size), keepVisible, size)
+        revealRect(
+          clampViewport(current, area, next),
+          selectedRect,
+          next,
+          bottomInset
+        )
     );
   });
 
@@ -161,8 +209,7 @@ export function useViewport(
     zoom,
     fit: () => setMoved(null),
     pan: (dx: number, dy: number) => change(current => panBy(current, dx, dy)),
-    reveal: (rect: Rect) =>
-      change((current, within) => revealRect(current, rect, within)),
+    reveal,
     pointIn,
     /** True for the click that a browser sends at the end of a drag. */
     wasDragged: () => isDragging.current,

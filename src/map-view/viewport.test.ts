@@ -4,6 +4,7 @@ import {
   clampViewport,
   findCardAt,
   fitViewport,
+  followLayout,
   getMapArea,
   panBy,
   revealRect,
@@ -83,7 +84,45 @@ describe('the viewport', () => {
       scale: 2,
     });
     const below = { x: 100, y: 400, width: 50, height: 50 };
-    expect(revealRect(viewport, below, size).y).toBe(136);
+    expect(revealRect(viewport, below, size, 56).y).toBe(136);
+  });
+});
+
+describe('followLayout', () => {
+  const viewport = { x: 200, y: 200, scale: 2 };
+  const move = (distances: Readonly<Record<string, number>>) => ({
+    ...EXAMPLE_LAYOUT,
+    cards: EXAMPLE_LAYOUT.cards.map(card => ({
+      ...card,
+      rect: {
+        ...card.rect,
+        x: card.rect.x + (distances[card.personId] ?? 0),
+      },
+    })),
+  });
+
+  it('keeps the card in the middle of the view in place', () => {
+    const after = move({ partner: 40, friend: 90 });
+    expect(followLayout(viewport, size, EXAMPLE_LAYOUT, after, null)).toEqual({
+      ...viewport,
+      x: 240,
+    });
+  });
+
+  it('prefers the selected card while it is on screen', () => {
+    const after = move({ partner: 40, center: 10, friend: 90 });
+    const follow = (preferred: string) =>
+      followLayout(viewport, size, EXAMPLE_LAYOUT, after, preferred).x;
+    expect(follow('center')).toBe(210);
+    expect(follow('friend')).toBe(240);
+  });
+
+  it('follows another card when the one in the middle is gone', () => {
+    const after = move({ center: 10 });
+    const cards = after.cards.filter(card => card.personId !== 'partner');
+    expect(
+      followLayout(viewport, size, EXAMPLE_LAYOUT, { ...after, cards }, null).x
+    ).toBe(210);
   });
 });
 
