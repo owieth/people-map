@@ -25,6 +25,8 @@ export interface TreeLayout {
   readonly cards: readonly CardLayout[];
   readonly connectors: readonly ConnectorLayout[];
   readonly bounds: Rect;
+  /** The most cards on top of each other. */
+  readonly tallestStack: number;
 }
 
 interface TreeLayoutOptions {
@@ -390,6 +392,9 @@ export function layoutTree({
   return {
     cards,
     connectors,
+    tallestStack: Math.max(
+      ...rows.flat().map(column => column.personIds.length)
+    ),
     bounds: unionRects([
       ...cards.map(card => card.rect),
       ...connectors.flatMap(connector => connector.segments.map(segmentRect)),

@@ -47,7 +47,12 @@ interface Stack extends Size {
   readonly top: number;
 }
 
+type Split = Readonly<Record<Side, readonly number[]>>;
+
 interface Candidate extends Size {
+  readonly split: Split;
+  /** How far it is larger than the page, as a share of the page. */
+  readonly overflow: number;
   readonly score: number;
   readonly middle: number;
   readonly top: Band;
@@ -56,8 +61,14 @@ interface Candidate extends Size {
   readonly right: Stack;
 }
 
-/** Above this number, only splits that keep the clusters in order are tried. */
+/**
+ * Up to this number, every split is tried. Above it, only splits that keep the
+ * clusters in order, and then moves of single clusters from the best of them.
+ */
 const MAX_FREE_CLUSTERS = 5;
+const MAX_MOVED_CLUSTERS = 12;
+const MAX_MOVE_ROUNDS = 6;
+const SIDES: readonly Side[] = ['left', 'right', 'bottom', 'top'];
 const MAX_CUTS = 10;
 const EMPTY_BAND: Band = { width: 0, height: 0, lines: [] };
 const EMPTY_STACK: Stack = {
@@ -73,7 +84,7 @@ function sum(values: readonly number[]): number {
 }
 
 /** Every way to share the clusters among the four sides worth trying. */
-function listSplits(count: number): readonly Record<Side, readonly number[]>[] {
+function listSplits(count: number): readonly Split[] {
   const all = Array.from({ length: count }, (_, index) => index);
   if (count <= MAX_FREE_CLUSTERS) {
     return Array.from({ length: 4 ** count }, (_, code) => {
@@ -96,6 +107,44 @@ function listSplits(count: number): readonly Record<Side, readonly number[]>[] {
       }))
     )
   );
+}
+
+/** Every split that differs in the side of one cluster, or swaps two. */
+function listMoves(split: Split): readonly Split[] {
+  const sideOf = new Map(
+    SIDES.flatMap(side => split[side].map(index => [index, side] as const))
+  );
+  const members = [...sideOf.keys()].sort((a, b) => a - b);
+  const change = (changes: ReadonlyMap<number, Side>): Split => {
+    const on = (side: Side) =>
+      members.filter(
+        index => (changes.get(index) ?? sideOf.get(index)) === side
+      );
+    return {
+      left: on('left'),
+      right: on('right'),
+      bottom: on('bottom'),
+      top: on('top'),
+    };
+  };
+  const moves = [...sideOf].flatMap(([index, current]) =>
+    SIDES.filter(side => side !== current).map(side =>
+      change(new Map([[index, side]]))
+    )
+  );
+  const swaps = [...sideOf].flatMap(([index, side]) =>
+    [...sideOf]
+      .filter(([other, otherSide]) => other > index && otherSide !== side)
+      .map(([other, otherSide]) =>
+        change(
+          new Map([
+            [index, otherSide],
+            [other, side],
+          ])
+        )
+      )
+  );
+  return [...moves, ...swaps];
 }
 
 /**
@@ -121,6 +170,15 @@ function createInsets({ cards, connectors, bounds }: TreeLayout, gap: number) {
   };
 }
 
+/** A drawing that fits beats a balanced one. */
+function isBetter(a: Candidate, b: Candidate): boolean {
+  const rounding = 1e-9;
+  if (Math.abs(a.overflow - b.overflow) > rounding) {
+    return a.overflow < b.overflow;
+  }
+  return a.score < b.score - rounding;
+}
+
 /**
  * Finds the most balanced way to place the clusters around the tree, or nothing
  * when they do not fit in the available space.
@@ -138,7 +196,8 @@ export function arrange({
   }
   const gap = scale.blockGap;
   const insetOf = createInsets(tree, gap);
-  const mostCards = Math.max(0, ...clusters.map(({ cards }) => cards.length));
+  const mostCards = (members: readonly number[]) =>
+    Math.max(...members.map(index => clusters[index]?.cards.length ?? 0));
 
   const shapes = new Map<string, Shape>();
   function shapeOf(cluster: number, wantedColumns: number): Shape {
@@ -177,82 +236,85 @@ export function arrange({
     };
   }
 
-  const bands = new Map<string, Band | undefined>();
+  const bands = new Map<string, Band>();
   /** The lowest band that is not wider than the page. */
-  function bandOf(members: readonly number[]): Band | undefined {
+  function bandOf(members: readonly number[]): Band {
     if (members.length === 0) return EMPTY_BAND;
     const key = members.join();
-    if (bands.has(key)) return bands.get(key);
-    let best: Band | undefined;
-    for (let cardRows = 1; cardRows <= mostCards; cardRows += 1) {
+    const known = bands.get(key);
+    if (known) return known;
+    const most = mostCards(members);
+    let best = createBand(members, most);
+    // Skips numbers of rows that give the largest cluster the same columns.
+    for (let columns = 2; columns <= most; columns += 1) {
+      const cardRows = Math.ceil(most / columns);
+      if (Math.ceil(most / cardRows) !== columns) continue;
       const band = createBand(members, cardRows);
-      if (band.width > available.width) continue;
-      if (!best || band.height < best.height - 0.01) best = band;
+      if (band.width > available.width) break;
+      if (band.height < best.height - 0.01) best = band;
     }
     bands.set(key, best);
     return best;
   }
 
-  const stacks = new Map<string, Stack | undefined>();
-  /** The narrowest stack that is not higher than the middle part. */
+  const stacks = new Map<string, Stack>();
+  /** The narrowest stack that is not higher than the middle part, if there is one. */
   function stackOf(
     side: 'left' | 'right',
     members: readonly number[],
     maxHeight: number
-  ): Stack | undefined {
+  ): Stack {
     if (members.length === 0) return EMPTY_STACK;
     const key = `${side} ${members.join()} ${maxHeight}`;
-    if (stacks.has(key)) return stacks.get(key);
-    let found: Stack | undefined;
-    for (let columns = 1; columns <= mostCards && !found; columns += 1) {
+    const known = stacks.get(key);
+    if (known) return known;
+    const most = mostCards(members);
+    let chosen: Omit<Stack, 'reach' | 'top'> | undefined;
+    for (let columns = 1; columns <= most; columns += 1) {
       const list = members.map(cluster => shapeOf(cluster, columns));
+      const width = Math.max(...list.map(shape => shape.width));
+      if (chosen && width > available.width - treeWidth / 2) break;
       const height =
         sum(list.map(shape => shape.height)) + (list.length - 1) * gap;
-      if (height > maxHeight) continue;
-      const width = Math.max(...list.map(shape => shape.width));
-      if (width > available.width - treeWidth / 2) break;
-      const middle = Math.max(treeHeight, height);
-      const treeTop = (middle - treeHeight) / 2;
-      const places = [(middle - height) / 2, 0, middle - height].map(top => {
-        let y = top - treeTop;
-        const reaches = list.map(shape => {
-          const inset = insetOf(side, y, y + shape.height);
-          y += shape.height + gap;
-          return width + gap - inset;
-        });
-        return { top: top - treeTop, reach: Math.max(0, ...reaches) };
-      });
-      // Centred beside the tree, unless a corner saves clearly more room.
-      const place = places.reduce((best, option) =>
-        option.reach < best.reach - scale.cardWidth * 0.3 ? option : best
-      );
-      found = { shapes: list, width, height, ...place };
+      chosen = { shapes: list, width, height };
+      if (height <= maxHeight) break;
     }
-    stacks.set(key, found);
-    return found;
+    const { shapes: list, width, height } = chosen ?? EMPTY_STACK;
+    const middle = Math.max(treeHeight, height);
+    const treeTop = (middle - treeHeight) / 2;
+    const places = [(middle - height) / 2, 0, middle - height].map(top => {
+      let y = top - treeTop;
+      const reaches = list.map(shape => {
+        const inset = insetOf(side, y, y + shape.height);
+        y += shape.height + gap;
+        return width + gap - inset;
+      });
+      return { top: top - treeTop, reach: Math.max(0, ...reaches) };
+    });
+    // Centred beside the tree, unless a corner saves clearly more room.
+    const place = places.reduce((best, option) =>
+      option.reach < best.reach - scale.cardWidth * 0.3 ? option : best
+    );
+    const stack = { shapes: list, width, height, ...place };
+    stacks.set(key, stack);
+    return stack;
   }
 
-  function evaluate(
-    split: Record<Side, readonly number[]>
-  ): Candidate | undefined {
+  function evaluate(split: Split): Candidate {
     const top = bandOf(split.top);
     const bottomBand = bandOf(split.bottom);
-    if (!top || !bottomBand) return undefined;
     const outside =
       (split.top.length ? top.height + gap : 0) +
       (split.bottom.length ? bottomBand.height + gap : 0);
-    const maxMiddle = available.height - outside;
-    if (treeHeight > maxMiddle) return undefined;
+    const maxMiddle = Math.max(treeHeight, available.height - outside);
     const left = stackOf('left', split.left, maxMiddle);
     const rightStack = stackOf('right', split.right, maxMiddle);
-    if (!left || !rightStack) return undefined;
     const middle = Math.max(treeHeight, left.height, rightStack.height);
     const width = Math.max(
       left.reach + treeWidth + rightStack.reach,
       top.width,
       bottomBand.width
     );
-    if (width > available.width) return undefined;
     const height = middle + outside;
 
     const offCenterX = Math.abs(left.reach - rightStack.reach) / 2 / width;
@@ -273,7 +335,12 @@ export function arrange({
       0.5 * Math.abs(width / available.width - height / available.height) +
       0.4 * (Math.abs(left.height - rightStack.height) / height) +
       (split.top.length ? 0.1 : 0);
+    const overflow =
+      Math.max(0, width / available.width - 1) +
+      Math.max(0, height / available.height - 1);
     return {
+      split,
+      overflow,
       score,
       width,
       height,
@@ -285,14 +352,27 @@ export function arrange({
     };
   }
 
-  let best: Candidate | undefined;
-  for (const split of listSplits(clusters.length)) {
-    const candidate = evaluate(split);
-    if (candidate && (!best || candidate.score < best.score - 1e-9)) {
-      best = candidate;
+  function findBest(splits: readonly Split[], start?: Candidate) {
+    let best = start;
+    for (const split of splits) {
+      const candidate = evaluate(split);
+      if (!best || isBetter(candidate, best)) best = candidate;
+    }
+    return best;
+  }
+
+  let best = findBest(listSplits(clusters.length));
+  if (
+    clusters.length > MAX_FREE_CLUSTERS &&
+    clusters.length <= MAX_MOVED_CLUSTERS
+  ) {
+    for (let round = 0; best && round < MAX_MOVE_ROUNDS; round += 1) {
+      const next = findBest(listMoves(best.split), best);
+      if (next === best) break;
+      best = next;
     }
   }
-  return best && place(best);
+  return best && best.overflow === 0 ? place(best) : undefined;
 
   function place(candidate: Candidate): Arrangement {
     const { width, height, middle, left, right: rightStack } = candidate;

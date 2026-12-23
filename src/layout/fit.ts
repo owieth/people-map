@@ -22,7 +22,7 @@ const LARGEST_NAME_SIZE: Readonly<Record<Paper, number>> = { a4: 14, a3: 18 };
 /** Below this size, details go before names shrink further. */
 const COMFORTABLE_NAME_SIZE = 9;
 const NAME_SIZE_STEP = 0.5;
-const MAX_STACK_SIZE = 4;
+const MAX_STACK_SIZE = 8;
 /** Share of the name size worth giving up for siblings side by side. */
 const UNSTACKED_SIZE = 0.75;
 /** How much the space grows per try when the map is larger than the page. */
@@ -59,8 +59,6 @@ export interface Fit {
   /** How much larger than the page the drawing is; 1 when it fits. */
   readonly excess: number;
   readonly drawing: Drawing;
-  /** Whether hiding a detail would still change the drawing. */
-  readonly hasDetailsLeft: boolean;
 }
 
 function listSteps(
@@ -133,12 +131,7 @@ export function createFitter({
     )
   );
 
-  function drawWith(
-    scale: Scale,
-    details: ReadonlySet<DetailKey>,
-    available: Size,
-    maxStackSize: number
-  ): Drawing | undefined {
+  function createPlan(scale: Scale, details: ReadonlySet<DetailKey>) {
     const createPersonCard = (person: Person) => {
       const isCenter = person.id === document.centerPersonId;
       return createCard(
@@ -159,31 +152,55 @@ export function createFitter({
       ...cluster,
       cards: people.flatMap(({ id }) => cards.get(id) ?? []),
     }));
-    let widest = Infinity;
-    for (let stackSize = 1; stackSize <= maxStackSize; stackSize += 1) {
-      const treeLayout = layoutTree({
+    const trees = new Map<number, TreeLayout>();
+    /** The tree does not depend on the page, so it is drawn once. */
+    function drawTree(stackSize: number, maxWidth: number) {
+      const known = trees.get(stackSize);
+      if (known) return known;
+      const drawn = layoutTree({
         tree,
         connections,
         cards,
         scale,
         stackSize,
-        maxWidth: available.width,
+        maxWidth,
       });
-      // Stacking only helps when it makes the tree narrower.
-      if (!treeLayout || treeLayout.bounds.width >= widest) continue;
-      widest = treeLayout.bounds.width;
-      const arrangement = arrange({
-        tree: treeLayout,
-        clusters: contents,
-        scale,
-        measurer,
-        available,
-      });
-      if (arrangement) {
-        return { stackSize, tree: treeLayout, arrangement };
-      }
+      if (drawn) trees.set(stackSize, drawn);
+      return drawn;
     }
-    return undefined;
+
+    return (available: Size, maxStackSize: number): Drawing | undefined => {
+      for (let stackSize = 1; stackSize <= maxStackSize; stackSize += 1) {
+        const treeLayout = drawTree(stackSize, available.width);
+        if (!treeLayout) continue;
+        const arrangement = arrange({
+          tree: treeLayout,
+          clusters: contents,
+          scale,
+          measurer,
+          available,
+        });
+        if (arrangement) return { stackSize, tree: treeLayout, arrangement };
+        // Without anyone left to stack, higher stacks change nothing.
+        if (treeLayout.tallestStack < stackSize) break;
+      }
+      return undefined;
+    };
+  }
+
+  type Plan = ReturnType<typeof createPlan>;
+  const plans = new Map<string, Plan>();
+  function planFor(
+    nameSize: number,
+    air: number,
+    details: readonly DetailKey[]
+  ): Plan {
+    const key = [nameSize, air, ...details.toSorted()].join();
+    const plan =
+      plans.get(key) ??
+      createPlan(createScale(nameSize, air), new Set(details));
+    plans.set(key, plan);
+    return plan;
   }
 
   function fit(settings: PageSettings): Fit {
@@ -203,12 +220,8 @@ export function createFitter({
       }: { available?: Size; air?: number; maxStackSize?: number } = {}
     ) => {
       const hidden = new Set(dropped);
-      return drawWith(
-        createScale(nameSize, air),
-        new Set(visible.filter(key => !hidden.has(key))),
-        available,
-        maxStackSize
-      );
+      const details = visible.filter(key => !hidden.has(key));
+      return planFor(nameSize, air, details)(available, maxStackSize);
     };
 
     const attempts = (options?: Parameters<typeof draw>[1]) => (step: Step) => {
@@ -261,7 +274,6 @@ export function createFitter({
       step,
       excess,
       drawing,
-      hasDetailsLeft: step.dropped.length < visible.length,
     });
 
     const largest = findFirst(steps, attempts());
