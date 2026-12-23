@@ -47,6 +47,8 @@ export async function readPhoto(file: Blob): Promise<OpenPhoto> {
   if (file.size > MAX_SIZE) throw new PhotoError('too-large');
   // An SVG is a document with scripts and links, not a photo.
   if (file.type === 'image/svg+xml') throw new PhotoError('not-a-photo');
+  // `release` revokes it.
+  // react-doctor-disable-next-line react-doctor/no-create-object-url-without-revoke
   const url = URL.createObjectURL(file);
   const release = () => URL.revokeObjectURL(url);
   const image = new Image();
