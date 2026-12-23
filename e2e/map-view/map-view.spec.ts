@@ -295,11 +295,17 @@ for (const name of ['sample', 'longNames', 'otherScripts', 'sixtyPeople']) {
   });
 }
 
-/** Where every text sits, and a screenshot to compare. */
+/**
+ * WebKit puts text on whole pixels of the screen and Chromium does not. Drawing
+ * large and comparing small makes that shift too small to see.
+ */
+const STILL_SCALE = 4;
+
+/** Where every text sits, and a screenshot with and without one line of text. */
 async function drawStill(browserType: BrowserType, url: string) {
   const browser = await browserType.launch();
   try {
-    const page = await browser.newPage({ deviceScaleFactor: 2 });
+    const page = await browser.newPage({ deviceScaleFactor: STILL_SCALE });
     await page.goto(url);
     await expect(map(page)).toBeVisible();
     await page.evaluate(async () => {
@@ -320,44 +326,89 @@ async function drawStill(browserType: BrowserType, url: string) {
         return { text: text.textContent, x: x * scale, width: width * scale };
       })
     );
-    return { texts, image: await map(page).screenshot() };
+    const image = await map(page).screenshot();
+    await map(page).evaluate(svg => {
+      const lines = svg.querySelectorAll('[data-person-id] text');
+      lines[lines.length - 1].remove();
+    });
+    return { texts, image, incomplete: await map(page).screenshot() };
   } finally {
     await browser.close();
   }
 }
 
-/** The share of the picture that clearly differs, ignoring how edges are smoothed. */
+/**
+ * The number of clearly different pixels in the worst small square. Counting per
+ * square finds a missing line of text, which hardly matters in the whole picture.
+ */
 async function compareImages(page: Page, images: Buffer[]) {
   return page.evaluate(
-    async sources => {
-      const [first, second] = await Promise.all(
+    async ({ sources, halvings }) => {
+      const pictures = await Promise.all(
         sources.map(async source => {
           const image = new Image();
           image.src = source;
           await image.decode();
-          const width = Math.round(image.naturalWidth / 4);
-          const height = Math.round(image.naturalHeight / 4);
-          const canvas = new OffscreenCanvas(width, height);
-          const context = canvas.getContext('2d');
+          // Halving is an exact average; shrinking at once would skip pixels.
+          let picture: CanvasImageSource = image;
+          let width = image.naturalWidth - (image.naturalWidth % 2 ** halvings);
+          let height =
+            image.naturalHeight - (image.naturalHeight % 2 ** halvings);
+          let context: OffscreenCanvasRenderingContext2D | null = null;
+          for (let step = 0; step < halvings; step++) {
+            const canvas = new OffscreenCanvas(width / 2, height / 2);
+            context = canvas.getContext('2d');
+            context?.drawImage(
+              picture,
+              0,
+              0,
+              width,
+              height,
+              0,
+              0,
+              width / 2,
+              height / 2
+            );
+            picture = canvas;
+            width /= 2;
+            height /= 2;
+          }
           if (!context) throw new Error('No canvas');
-          context.imageSmoothingQuality = 'high';
-          context.drawImage(image, 0, 0, width, height);
-          return context.getImageData(0, 0, width, height).data;
+          return context.getImageData(0, 0, width, height);
         })
       );
-      if (first.length !== second.length) return 1;
-      let different = 0;
-      for (let index = 0; index < first.length; index += 4) {
+      const [first, second] = pictures;
+      if (first.width !== second.width || first.height !== second.height)
+        return Infinity;
+      const SQUARE = 12;
+      const counts = new Map<string, number>();
+      for (let index = 0; index < first.data.length; index += 4) {
         const distance = Math.max(
           ...[0, 1, 2].map(channel =>
-            Math.abs(first[index + channel] - second[index + channel])
+            Math.abs(first.data[index + channel] - second.data[index + channel])
           )
         );
-        if (distance > 48) different++;
+        if (distance <= 48) continue;
+        const x = (index / 4) % first.width;
+        const y = Math.floor(index / 4 / first.width);
+        // Overlapping squares, so a difference on a border counts in full.
+        for (const left of [0, SQUARE / 2])
+          for (const top of [0, SQUARE / 2]) {
+            const column = Math.floor((x + left) / SQUARE);
+            const row = Math.floor((y + top) / SQUARE);
+            const key = [left, top, column, row].join();
+            counts.set(key, (counts.get(key) ?? 0) + 1);
+          }
       }
-      return different / (first.length / 4);
+      return Math.max(0, ...counts.values());
     },
-    images.map(image => `data:image/png;base64,${image.toString('base64')}`)
+    {
+      sources: images.map(
+        image => `data:image/png;base64,${image.toString('base64')}`
+      ),
+      // Half the size of the page on screen.
+      halvings: Math.log2(STILL_SCALE) + 1,
+    }
   );
 }
 
@@ -384,8 +435,10 @@ for (const theme of ['screen', 'print']) {
           `${key} of "${text.text}"`
         ).toBeLessThan(0.501);
     });
-    expect(await compareImages(page, [one.image, other.image])).toBeLessThan(
-      0.002
-    );
+    expect(await compareImages(page, [one.image, other.image])).toBeLessThan(9);
+    // Proves that the comparison would notice.
+    expect(
+      await compareImages(page, [one.image, other.incomplete])
+    ).toBeGreaterThan(9);
   });
 }
