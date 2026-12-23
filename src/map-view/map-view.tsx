@@ -22,6 +22,8 @@ import { ZoomControls } from './zoom-controls';
 
 const ZOOM_STEP = 1.25;
 const PAN_STEP = 60;
+/** In milliseconds and pixels. */
+const DOUBLE_CLICK = { time: 400, distance: 24 };
 
 export interface MapDrop {
   readonly files: readonly File[];
@@ -101,9 +103,23 @@ export function MapView({
     });
   };
 
+  const lastClick = useRef({ time: -Infinity, x: 0, y: 0 });
+
   const handleClick = (event: MouseEvent) => {
     // A click without a pointer, as from a screen reader, has no detail.
     if (event.detail > 0 && pointer.wasDragged()) return;
+    if (event.detail > 0) {
+      const { time, x, y } = lastClick.current;
+      const { timeStamp, clientX, clientY } = event;
+      lastClick.current = { time: timeStamp, x: clientX, y: clientY };
+      // The first click may have moved another card under the pointer. Safari
+      // on a phone does not count clicks.
+      if (
+        timeStamp - time < DOUBLE_CLICK.time &&
+        Math.hypot(clientX - x, clientY - y) < DOUBLE_CLICK.distance
+      )
+        return;
+    }
     onSelectPerson(personIdOf(event.target));
   };
 

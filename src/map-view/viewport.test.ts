@@ -64,6 +64,20 @@ describe('the viewport', () => {
     });
   });
 
+  it('puts the selected card between the controls while there is room', () => {
+    const card = { x: 700, y: 500, width: 80, height: 90 };
+    for (const height of [250, 300, 400]) {
+      const small = { width: 360, height };
+      const viewport = fitSelected(area, small, card, 76);
+      const { y } = toScreen(viewport, card);
+      expect(y).toBeGreaterThanOrEqual(96 - 0.01);
+      expect(y + card.height * viewport.scale).toBeLessThanOrEqual(
+        height - 76 + 0.01
+      );
+      expect(card.width * viewport.scale).toBeGreaterThanOrEqual(56);
+    }
+  });
+
   it('keeps the point under the pointer when zooming', () => {
     const anchor = { x: 300, y: 200 };
     const zoomed = zoomAt(fitted, anchor, 2, area, size);
