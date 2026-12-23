@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { LIMITS } from '@/model';
 import { TextField } from '@/ui';
+import { useAfterPress } from './use-after-press';
 
 /** Safari ends the composition just before it sends the key that ended it. */
 const COMPOSITION_KEY_CODE = 229;
@@ -34,6 +35,7 @@ export function NameForm({
   readonly onLeave: () => void;
 }) {
   const isComposing = useRef(false);
+  const afterPress = useAfterPress();
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -58,7 +60,7 @@ export function NameForm({
 
   function handleBlur(event: FocusEvent) {
     // Also when the whole window loses the focus, which must not close it.
-    if (document.activeElement !== event.target) onLeave();
+    if (document.activeElement !== event.target) afterPress(onLeave);
   }
 
   function keepFocus(event: MouseEvent) {
