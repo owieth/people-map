@@ -37,7 +37,7 @@ export interface PhotoRequest {
 export interface EditorState {
   /** Its `revision` is out of date after a save; use `saveInfo.revision`. */
   readonly document: MapDocument;
-  /** Null when nothing is selected, or the selected person is not on the map. */
+  /** Ends when the person leaves the map; undo does not select them again. */
   readonly selection: Selection | null;
   readonly photoRequest: PhotoRequest | null;
   /** An image URL for every photo undo or redo can show. */
@@ -121,13 +121,9 @@ export async function openEditor(
 
   function readState(): EditorState {
     const document = history.present;
-    const personId = selection?.kind === 'person' ? selection.personId : null;
-    const isGone =
-      personId !== null &&
-      !document.people.some(person => person.id === personId);
     return {
       document,
-      selection: isGone ? null : selection,
+      selection,
       photoRequest,
       photoUrls,
       canUndo: history.past.length > 0,
@@ -135,6 +131,13 @@ export async function openEditor(
       saveStatus,
       saveInfo,
     };
+  }
+
+  function isGone(target: Selection | null): boolean {
+    return (
+      target?.kind === 'person' &&
+      !history.present.people.some(person => person.id === target.personId)
+    );
   }
 
   function publish(): void {
@@ -159,6 +162,7 @@ export async function openEditor(
     const isEdited = next.present !== history.present;
     history = next;
     if (!isEdited) return;
+    if (isGone(selection)) selection = null;
     autosave.schedule(history.present);
     publish();
   }
@@ -199,7 +203,7 @@ export async function openEditor(
     undo: () => moveTo(undo(history)),
     redo: () => moveTo(redo(history)),
     select(next) {
-      selection = next;
+      selection = isGone(next) ? null : next;
       publish();
     },
     requestPhoto(request) {
