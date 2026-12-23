@@ -29,12 +29,21 @@ export interface AddPeople {
   readonly returnTo: string | null;
   /** For screen readers. */
   readonly message: string;
-  readonly open: (target: Target) => void;
-  readonly close: (returnFocus: boolean) => void;
+  /** What is typed in the open input. */
+  readonly draft: string;
+  /** Why the name could not be added. */
+  readonly error: string | undefined;
+  readonly type: (draft: string) => void;
+  /** For Enter: adds the name, or closes the input when there is none. */
+  readonly submit: () => void;
+  /** For Escape: drops what is typed. */
+  readonly cancel: () => void;
+  /** When the focus moves away: adds the name first. */
+  readonly leave: () => void;
+  /** Opens another input: adds the name first. */
+  readonly switchTo: (target: Target) => void;
   /** Call when that button loses the focus, so it takes it only once. */
   readonly forgetReturn: () => void;
-  /** Returns a message when the name cannot be used. */
-  readonly add: (name: string) => string | undefined;
 }
 
 /** Opens one input at a time and keeps it ready for the next name. */
@@ -43,14 +52,22 @@ export function useAddPeople(): AddPeople {
   const [target, setTarget] = useState<Target | null>(null);
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [message, setMessage] = useState('');
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState<string>();
   const isGone = useEditorState(
     state => target !== null && !canAddTo(target, state.document)
   );
   if (isGone) setTarget(null);
 
+  function type(next: string) {
+    setDraft(next);
+    setError(undefined);
+  }
+
   function open(next: Target) {
     setTarget(next);
     setReturnTo(null);
+    type('');
   }
 
   function close(returnFocus: boolean) {
@@ -70,6 +87,7 @@ export function useAddPeople(): AddPeople {
     return undefined;
   }
 
+  /** Returns a message when the name cannot be used. */
   function add(name: string): string | undefined {
     if (!target) return undefined;
     if (target.kind === 'group') return openGroup(name);
@@ -84,13 +102,34 @@ export function useAddPeople(): AddPeople {
     return undefined;
   }
 
+  /** False when there is a name that cannot be added. */
+  function addDraft(): boolean {
+    const name = draft.trim();
+    if (name === '') return true;
+    const problem = add(name);
+    if (problem === undefined) type('');
+    else setError(problem);
+    return problem === undefined;
+  }
+
   return {
     target: isGone ? null : target,
     returnTo,
     message,
-    open,
-    close,
+    draft,
+    error,
+    type,
+    submit: () => {
+      if (draft.trim() === '') close(true);
+      else addDraft();
+    },
+    cancel: () => close(true),
+    leave: () => {
+      if (addDraft()) close(false);
+    },
+    switchTo: next => {
+      if (addDraft()) open(next);
+    },
     forgetReturn: () => setReturnTo(null),
-    add,
   };
 }
