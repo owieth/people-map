@@ -13,6 +13,8 @@ export interface TextFieldProps extends Omit<
   /** Only for an invalid value. Focus the field when it appears, so it is announced. */
   readonly error?: string;
   readonly className?: string;
+  /** For the input itself. */
+  readonly controlClassName?: string;
 }
 
 export function TextField({
@@ -20,6 +22,7 @@ export function TextField({
   labelClassName,
   error,
   className,
+  controlClassName,
   ...props
 }: TextFieldProps) {
   return (
@@ -32,7 +35,10 @@ export function TextField({
       </Field.Label>
       <Field.Control
         autoComplete="off"
-        className="h-11 w-full rounded-md border border-line bg-card px-3 text-base text-ink placeholder:text-ink-muted focus:outline-2 focus:-outline-offset-1 focus:outline-accent data-invalid:border-danger"
+        className={cn(
+          'h-11 w-full rounded-md border border-line bg-card px-3 text-base text-ink placeholder:text-ink-muted focus:outline-2 focus:-outline-offset-1 focus:outline-accent data-invalid:border-danger',
+          controlClassName
+        )}
         {...props}
       />
       <Field.Error match={error !== undefined} className="text-sm text-danger">

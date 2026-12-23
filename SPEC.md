@@ -49,12 +49,24 @@ A website that runs locally and draws a printable one-page map of the people aro
 A pure function of document, labels, page, visible details and text measurer. No DOM, clock, randomness or physics. Units are points (1/72 inch), so 7 pt in the layout is 7 pt on paper. Labels are display text only; the layout works out positions from the links itself, using the shared family index in `src/model`.
 
 1. **Place** each person once. Family goes in the tree; other relatives in "More family"; everyone else in their primary group; people with neither in "Others". Sort by `order`, then id.
-2. **Tree rows:** grandparents (father's side left, mother's side right), parents, then siblings, centre person (largest card) and partner, then children. The partner's parents and siblings form a small tree on the partner's side.
-3. **Connect** relatives with horizontal and vertical segments in the gaps between cards.
+2. **Tree rows:** grandparents (father's side left, mother's side right), parents, then siblings, centre person (largest card) and partner, then children. The partner's parents and siblings form a small tree on the partner's side. New partners of parents stand on the outside, former partners of the centre person opposite the current one, and their families go in "More family". Rows that are too wide stack siblings on top of each other.
+3. **Connect** relatives with horizontal and vertical segments in the gaps between cards. Lines only join people in the tree who are in the same row as partners or siblings, or in neighbouring rows as parent and child. Someone with two roles keeps the first, so a grandmother who adopted the centre person stands with the parents and only that line is drawn.
 4. **Cluster** groups around the tree as labelled blocks, without lines.
 5. **Fit:** shrink names to 9 pt, then drop details one at a time (birthday, other groups, location, workplace, job, nickname), then shrink to 7 pt. If it still does not fit, return a layout larger than the page, without overlaps. Dropped details and a map that does not fit each come with a warning that suggests what can still help: landscape, A3 or hiding details.
 
 **Text measurement** uses an advance-width table generated from the self-hosted font files, so Node and every browser agree. The result holds final positions and wrapped text lines; the renderer only draws them. It takes photos as a map from `photoId` to image URL, so it never touches storage; PNG export passes data URLs.
+
+## Editor (`src/editor`)
+
+One store per open map (`editor-store.ts`). Read it with `useEditorState(state => state.document)`, act through `useEditorStore()`.
+
+- **Edits:** `edit(map => …)` applies any number of model operations as one undo step and saves. A broken rule comes back as a `ModelError`, and the map stays as it was.
+- **Typing:** pass `{ field: 'person:<id>:job' }` with each change; it becomes one undo step. On blur call `endField`, or `revertField` when the text is invalid.
+- **Photos:** everything that takes files calls `requestPhoto`, which opens the crop dialog. `addPhoto(blob, change)` stores the result and makes the edit that uses it. `photoUrls` holds the image URLs.
+- **Selection:** `select` a person or the list of groups; not undoable.
+- **Shortcuts** leave text fields and dialogs alone, except a dialog marked with `ALLOW_UNDO`.
+- **Leaving** saves and closes the map. If saving fails, the store stays in memory until the map is opened again (`editor-sessions.ts`).
+- **Slots**, one folder per issue: `add-people` (#12) on top of the map, `details` (#13) next to it, `photos` (#14) for the crop dialog. `map-canvas.tsx` holds the map.
 
 ## File structure
 
