@@ -80,7 +80,7 @@ export function PhotoCropper({ image, crop, onCropChange }: PhotoCropperProps) {
         onPointerDown={startDrag}
         onPointerMove={drag}
         onLostPointerCapture={endDrag}
-        className="relative aspect-square w-64 max-w-full cursor-move touch-none overflow-hidden rounded-md bg-line select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent short:col-start-1 short:row-[1/span_4] short:w-[min(16rem,calc(100dvh-8rem))]"
+        className="relative aspect-square w-64 max-w-full cursor-move touch-none overflow-hidden rounded-md bg-line select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent short:col-start-1 short:row-[1/span_4] short:mr-6 short:w-[min(16rem,calc(100dvh-8rem))]"
       >
         {/* A file from this computer, which next/image cannot load. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
