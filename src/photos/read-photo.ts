@@ -2,10 +2,11 @@ export type PhotoErrorCode = 'heic' | 'damaged' | 'not-a-photo' | 'too-large';
 
 const TEXTS: Readonly<Record<PhotoErrorCode, string>> = {
   heic: 'This browser cannot read HEIC photos. Save the photo as JPEG, then try again.',
-  damaged: 'This photo is damaged and cannot be opened.',
+  damaged: 'This photo cannot be opened. It is damaged or far too large.',
   'not-a-photo':
     'This file is not a photo the app can read. Use JPEG, PNG or WebP.',
-  'too-large': 'This photo is too large. Use one below 100 MB.',
+  'too-large':
+    'This photo is too large. Use one below 100 MB and 250 megapixels.',
 };
 
 export function photoErrorText(code: PhotoErrorCode): string {
@@ -25,8 +26,10 @@ export class PhotoError extends Error {
 }
 
 const MAX_SIZE = 100 * 1024 * 1024;
+/** Safari draws far larger images as one plain color, without an error. */
+const MAX_PIXELS = 250_000_000;
 const HEIC_BRAND = /^ftyp(hei[cfmsx]|hev[cmsx]|mif1|msf1)/;
-const KNOWN_FORMAT = /^(\xff\xd8\xff|\x89PNG|RIFF[^]{4}WEBP)/;
+const KNOWN_FORMAT = /^(\xff\xd8\xff|\x89PNG|GIF8|RIFF[^]{4}WEBP)/;
 
 /** Files often come without a type or with a wrong one, so this reads the content. */
 export function explainUnreadable(start: Uint8Array): PhotoErrorCode {
@@ -55,7 +58,6 @@ export async function readPhoto(file: Blob): Promise<OpenPhoto> {
   image.src = url;
   try {
     await image.decode();
-    return { image, release };
   } catch (error) {
     release();
     const start = await file
@@ -66,4 +68,9 @@ export async function readPhoto(file: Blob): Promise<OpenPhoto> {
       cause: error,
     });
   }
+  if (image.naturalWidth * image.naturalHeight > MAX_PIXELS) {
+    release();
+    throw new PhotoError('too-large');
+  }
+  return { image, release };
 }
