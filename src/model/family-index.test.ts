@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   addParentLink,
   addPartnerLink,
@@ -6,6 +6,7 @@ import {
   addSiblingLink,
   createFamilyIndex,
   type MapDocument,
+  type PartnerLinkType,
 } from '.';
 import { applySteps, buildMap } from './testing';
 
@@ -124,4 +125,66 @@ it('knows siblings by shared parents and by sibling links', () => {
     'sister',
     'brother',
   ]);
+});
+
+describe('step family', () => {
+  const parentLink =
+    (parentId: string, childId: string) => (doc: MapDocument) =>
+      addParentLink(doc, {
+        id: `${parentId}-${childId}`,
+        parentId,
+        childId,
+        type: 'biological',
+      });
+  const withPartner = (type: PartnerLinkType) =>
+    createFamilyIndex(
+      buildMap(
+        person('dad'),
+        person('mum'),
+        person('eva'),
+        person('kim'),
+        person('half'),
+        parentLink('dad', 'center'),
+        parentLink('mum', 'center'),
+        parentLink('eva', 'kim'),
+        parentLink('eva', 'half'),
+        parentLink('dad', 'half'),
+        doc =>
+          addPartnerLink(doc, {
+            id: 'p1',
+            personIds: ['dad', 'mum'],
+            type: 'divorced',
+          }),
+        doc =>
+          addPartnerLink(doc, { id: 'p2', personIds: ['eva', 'dad'], type })
+      )
+    );
+  const ids = (people: readonly { id: string }[]) => people.map(({ id }) => id);
+
+  it.each(['partner', 'married', 'widowed'] as const)(
+    "includes a parent's %s partner and their children, in both directions",
+    type => {
+      const index = withPartner(type);
+      expect(ids(index.stepParentsOf('center'))).toEqual(['eva']);
+      expect(ids(index.stepSiblingsOf('center'))).toEqual(['kim']);
+      expect(ids(index.stepParentsOf('kim'))).toEqual(['dad']);
+      expect(ids(index.stepSiblingsOf('kim'))).toEqual(['center']);
+      expect(ids(index.stepParentsOf('half'))).toEqual([]);
+    }
+  );
+
+  it.each(['separated', 'divorced'] as const)(
+    'leaves out a %s partner',
+    type => {
+      const index = withPartner(type);
+      expect(index.stepParentsOf('center')).toEqual([]);
+      expect(index.stepSiblingsOf('center')).toEqual([]);
+    }
+  );
+
+  it('includes a step link without a partner link', () => {
+    expect(ids(createFamilyIndex(family).stepParentsOf('center'))).toEqual([
+      'a',
+    ]);
+  });
 });

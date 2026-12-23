@@ -86,7 +86,8 @@ export interface PartnerLink {
 
 /**
  * Joins siblings whose shared parents are not on the map. Read siblings through
- * `FamilyIndex.siblingsOf`, which also covers shared parents.
+ * `FamilyIndex.siblingsOf`, which also covers shared parents. Link a new sibling
+ * to everyone in `linkedSiblingsOf`, so removing one person does not split them.
  */
 export interface SiblingLink {
   readonly id: LinkId;

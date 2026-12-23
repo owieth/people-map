@@ -28,8 +28,18 @@ export interface FamilyIndex {
   childrenOf(id: PersonId): readonly Relative<ParentLink>[];
   /** Current and former partners; the link type tells them apart. */
   partnersOf(id: PersonId): readonly Relative<PartnerLink>[];
-  /** The one definition of siblings: a shared parent, or a chain of sibling links. */
+  /**
+   * Siblings by a shared parent or a chain of sibling links. Labels and layout
+   * both use this together with `stepSiblingsOf`.
+   */
   siblingsOf(id: PersonId): readonly Sibling[];
+  /**
+   * People with a step link, and current or widowed partners of a parent. Not
+   * separated or divorced partners, and nobody who is a parent in another way.
+   */
+  stepParentsOf(id: PersonId): readonly Person[];
+  /** Children of step-parents who are not already in `siblingsOf`. */
+  stepSiblingsOf(id: PersonId): readonly Person[];
   /**
    * Only those joined by a chain of sibling links, whether or not they share a
    * parent. "+ Mother" and "+ Father" link the new parent to all of them.
@@ -46,6 +56,10 @@ function bothWays({
     [a, b],
     [b, a],
   ];
+}
+
+function isFormer({ type }: PartnerLink): boolean {
+  return type === 'separated' || type === 'divorced';
 }
 
 export function createFamilyIndex(document: MapDocument): FamilyIndex {
@@ -113,12 +127,42 @@ export function createFamilyIndex(document: MapDocument): FamilyIndex {
       .sort((a, b) => compareByOrder(a.person, b.person));
   }
 
+  function stepParentsOf(id: PersonId): readonly Person[] {
+    const parents = parentsOf(id).filter(({ link }) => link.type !== 'step');
+    const parentIds = new Set(parents.map(({ person }) => person.id));
+    const candidates = [
+      ...parentsOf(id).filter(({ link }) => link.type === 'step'),
+      ...parents.flatMap(({ person }) =>
+        partnersOf(person.id).filter(({ link }) => !isFormer(link))
+      ),
+    ];
+    const found = new Map(candidates.map(({ person }) => [person.id, person]));
+    return [...found.values()]
+      .filter(person => person.id !== id && !parentIds.has(person.id))
+      .sort(compareByOrder);
+  }
+
+  function stepSiblingsOf(id: PersonId): readonly Person[] {
+    const known = new Set(siblingsOf(id).map(({ person }) => person.id));
+    const found = new Map(
+      stepParentsOf(id)
+        .flatMap(stepParent => childrenOf(stepParent.id))
+        .filter(({ link }) => link.type !== 'step')
+        .map(({ person }) => [person.id, person])
+    );
+    return [...found.values()]
+      .filter(person => person.id !== id && !known.has(person.id))
+      .sort(compareByOrder);
+  }
+
   return {
     person: id => people.get(id),
     parentsOf,
     childrenOf,
     partnersOf,
     siblingsOf,
+    stepParentsOf,
+    stepSiblingsOf,
     linkedSiblingsOf,
   };
 }
