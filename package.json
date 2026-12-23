@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/check-port.mjs 3777 && next dev --hostname localhost --port 3777",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/check-port.mjs 3777 && node scripts/serve-export.mjs 3777",
     "lint": "eslint"
   },
   "dependencies": {
