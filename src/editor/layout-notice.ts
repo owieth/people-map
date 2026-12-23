@@ -1,12 +1,20 @@
-import type { FitSuggestion, LayoutResult, LayoutWarning } from '@/layout';
+import {
+  type FitSuggestion,
+  type LayoutResult,
+  type LayoutWarning,
+  MIN_NAME_SIZE,
+} from '@/layout';
 import type { DetailKey, PageSettings } from '@/model';
+
+export interface PageAction {
+  readonly label: string;
+  readonly page: Partial<PageSettings>;
+}
 
 export interface LayoutNotice {
   readonly text: string;
-  readonly action?: {
-    readonly label: string;
-    readonly page: Partial<PageSettings>;
-  };
+  /** What helps, most useful first. */
+  readonly actions: readonly PageAction[];
 }
 
 const DETAIL_NAMES: Readonly<Record<DetailKey, string>> = {
@@ -18,7 +26,7 @@ const DETAIL_NAMES: Readonly<Record<DetailKey, string>> = {
   groups: 'other groups',
 };
 
-const ACTIONS: Readonly<Record<FitSuggestion, LayoutNotice['action']>> = {
+const ACTIONS: Readonly<Record<FitSuggestion, PageAction | undefined>> = {
   'use-landscape': {
     label: 'Turn the page sideways',
     page: { orientation: 'landscape' },
@@ -32,7 +40,7 @@ const listFormat = new Intl.ListFormat('en', { type: 'conjunction' });
 
 function describe(warnings: readonly LayoutWarning[]): string {
   if (warnings.some(({ code }) => code === 'does-not-fit'))
-    return 'This map is too large for the page.';
+    return `This map is too large for the page. Printed names would be smaller than ${MIN_NAME_SIZE} pt and hard to read.`;
   const measures = warnings.flatMap(warning => {
     if (warning.code === 'names-cut') return ['shortens long names'];
     if (warning.code !== 'details-dropped') return [];
@@ -49,7 +57,7 @@ const SEVERITY: readonly LayoutWarning['code'][] = [
   'details-dropped',
 ];
 
-/** What is wrong in plain words, with the one step that helps most. */
+/** What is wrong in plain words, with the steps that help. */
 export function readLayoutNotice({
   warnings,
 }: Pick<LayoutResult, 'warnings'>): LayoutNotice | null {
@@ -57,9 +65,8 @@ export function readLayoutNotice({
     warnings.filter(option => option.code === code)
   )[0];
   if (!warning) return null;
-  const [suggestion] = warning.suggestions;
   return {
     text: describe(warnings),
-    action: suggestion && ACTIONS[suggestion],
+    actions: warning.suggestions.flatMap(option => ACTIONS[option] ?? []),
   };
 }

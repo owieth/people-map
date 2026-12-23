@@ -18,7 +18,7 @@ describe('readLayoutNotice', () => {
     });
     expect(notice).toEqual({
       text: 'To fit the page, the map leaves out birthdays and places.',
-      action: { label: 'Use A3 paper', page: { paper: 'a3' } },
+      actions: [{ label: 'Use A3 paper', page: { paper: 'a3' } }],
     });
   });
 
@@ -32,18 +32,23 @@ describe('readLayoutNotice', () => {
         },
       ],
     });
-    expect(notice?.action).toBeUndefined();
+    expect(notice?.actions).toEqual([]);
   });
 
-  it('puts a map that does not fit first, with the best suggestion', () => {
+  it('puts a map that does not fit first, with everything that helps', () => {
     const notice = readLayoutNotice({
       warnings: [
         { code: 'details-dropped', details: ['job'], suggestions: ['use-a3'] },
         { code: 'does-not-fit', suggestions: ['use-landscape', 'use-a3'] },
       ],
     });
-    expect(notice?.text).toBe('This map is too large for the page.');
-    expect(notice?.action?.page).toEqual({ orientation: 'landscape' });
+    expect(notice?.text).toBe(
+      'This map is too large for the page. Printed names would be smaller than 7 pt and hard to read.'
+    );
+    expect(notice?.actions.map(({ page }) => page)).toEqual([
+      { orientation: 'landscape' },
+      { paper: 'a3' },
+    ]);
   });
 
   it('says that names were cut before it lists details', () => {
@@ -56,13 +61,13 @@ describe('readLayoutNotice', () => {
     expect(notice?.text).toBe(
       'To fit the page, the map shortens long names and leaves out jobs.'
     );
-    expect(notice?.action?.page).toEqual({ paper: 'a3' });
+    expect(notice?.actions.map(({ page }) => page)).toEqual([{ paper: 'a3' }]);
   });
 
   it('offers nothing when nothing helps', () => {
     const notice = readLayoutNotice({
       warnings: [{ code: 'does-not-fit', suggestions: [] }],
     });
-    expect(notice?.action).toBeUndefined();
+    expect(notice?.actions).toEqual([]);
   });
 });

@@ -1,8 +1,8 @@
 'use client';
 
-import { fitsPage } from '@/layout';
 import { updatePageSettings } from '@/model';
 import { type Drawing, OutputDialog } from '@/output';
+import { Button } from '@/ui';
 import { useEditorState, useEditorStore } from './editor-context';
 import { readLayoutNotice } from './layout-notice';
 import { layoutDocument, useLayout } from './map-layout';
@@ -35,9 +35,33 @@ export function OutputControl() {
   );
 }
 
+/** Offers what helps here, because the dialog covers the notice on the map. */
 function PageNotice() {
-  const layout = useLayout();
-  const text = readLayoutNotice(layout)?.text;
-  if (fitsPage(layout)) return text;
-  return `${text} It is made smaller to fit, so names may be hard to read.`;
+  const store = useEditorStore();
+  const notice = readLayoutNotice(useLayout());
+  if (!notice) return null;
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p>{notice.text}</p>
+      {notice.actions.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {notice.actions.map(({ label, page }) => (
+            <Button
+              key={label}
+              size="small"
+              onClick={event => {
+                // The button goes away, so the focus moves to what replaces it.
+                event.currentTarget
+                  .closest<HTMLElement>('[role="status"]')
+                  ?.focus();
+                store.edit(map => updatePageSettings(map, page));
+              }}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
