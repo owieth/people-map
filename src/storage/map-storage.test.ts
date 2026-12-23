@@ -9,6 +9,7 @@ import {
   removePerson,
   updatePerson,
 } from '@/model';
+import { createAutosave } from './autosave';
 import { createMapStorage, type MapStorage } from './map-storage';
 
 let databaseName: string;
@@ -71,11 +72,10 @@ describe('maps', () => {
     await storage.close();
 
     const reloaded = openStorage();
-    const stored = await reloaded.loadMap('map');
-    const photos = await reloaded.loadPhotos('map');
+    const { document: stored, photos } = await reloaded.loadMap('map');
     await reloaded.close();
 
-    expect(stored.document).toEqual(document);
+    expect(stored).toEqual(document);
     expect([...photos.keys()]).toEqual(['portrait']);
     expect(photos.get('portrait')?.type).toBe('image/webp');
     expect(await photos.get('portrait')?.text()).toBe('first face');
@@ -110,6 +110,26 @@ describe('maps', () => {
     const info = await storage.createMap({ ...newMap(), revision: 12 });
     expect(info.revision).toBe(0);
     expect((await storage.loadMap('map')).document.revision).toBe(0);
+  });
+
+  it('never replaces a good map with a broken one', async () => {
+    await storage.createMap(newMap());
+    const broken = { ...newMap(), centerPersonId: 'gone' };
+    await expect(storage.saveMap(broken)).rejects.toMatchObject({
+      code: 'corrupt',
+    });
+    await expect(
+      storage.createMap({ ...broken, id: 'other' })
+    ).rejects.toMatchObject({ code: 'corrupt' });
+    expect((await storage.loadMap('map')).document).toEqual(newMap());
+    expect(await countRecords()).toBe(1);
+  });
+
+  it('does not report a map id used twice as a storage problem', async () => {
+    await storage.createMap(newMap());
+    await expect(storage.createMap(newMap())).rejects.toMatchObject({
+      name: 'ConstraintError',
+    });
   });
 
   it('stores nothing when a map cannot be created with its photos', async () => {
@@ -170,8 +190,8 @@ describe('deleting', () => {
     await expect(storage.loadMap('map')).rejects.toMatchObject({
       code: 'not-found',
     });
-    expect((await storage.loadPhotos('map')).size).toBe(0);
-    const photos = await storage.loadPhotos('map-2');
+    expect(await countRecords()).toBe(2);
+    const { photos } = await storage.loadMap('map-2');
     expect(await photos.get('portrait')?.text()).toBe('face of map-2');
   });
 
@@ -237,6 +257,34 @@ function quotaExceeded(): DOMException {
   return new DOMException('The quota has been exceeded.', 'QuotaExceededError');
 }
 
+describe('autosave with storage', () => {
+  it('saves again and again, until another tab was faster', async () => {
+    await storage.createMap(newMap());
+    const { document } = await storage.loadMap('map');
+    const autosave = createAutosave({
+      save: storage.saveMap,
+      revision: document.revision,
+      onChange: () => undefined,
+    });
+    const edit = (name: string) =>
+      autosave.schedule(updatePerson(document, 'center', { name }));
+
+    edit('Ada');
+    expect(await autosave.flush()).toEqual({ state: 'saved' });
+    edit('Ben');
+    expect(await autosave.flush()).toEqual({ state: 'saved' });
+    await storage.renameMap('map', 'Renamed elsewhere');
+    edit('Cleo');
+    expect(await autosave.flush()).toMatchObject({
+      state: 'failed',
+      error: { code: 'stale' },
+    });
+    const stored = await storage.loadMap('map');
+    expect(stored.document.title).toBe('Renamed elsewhere');
+    expect(stored.document.people[0]?.name).toBe('Ben');
+  });
+});
+
 describe('storage errors', () => {
   it('reports full storage and keeps the last saved map', async () => {
     const document = newMap();
@@ -300,6 +348,32 @@ describe('storage errors', () => {
     expect(await storage.listMaps()).toEqual([]);
   });
 
+  it('opens a new connection when the browser dropped the old one', async () => {
+    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    await storage.createMap(newMap());
+    (transaction.mock.contexts[0] as IDBDatabase).close();
+    expect(await storage.listMaps()).toHaveLength(1);
+  });
+
+  it('makes way for a newer version of the database, then says so', async () => {
+    await storage.createMap(newMap());
+    const newer = await openDB(databaseName, 2);
+    await expect(storage.listMaps()).rejects.toMatchObject({
+      code: 'newer-version',
+    });
+    newer.close();
+  });
+
+  it('reports a session that cannot be locked', async () => {
+    await storage.createMap(newMap());
+    vi.spyOn(navigator.locks, 'request').mockRejectedValue(
+      new DOMException('Not allowed here.', 'SecurityError')
+    );
+    await expect(storage.openMap('map')).rejects.toMatchObject({
+      code: 'unavailable',
+    });
+  });
+
   it.each([
     ['a missing document', {}, 'corrupt', undefined],
     [
@@ -333,7 +407,9 @@ describe('storage errors', () => {
 });
 
 describe('unused photos', () => {
-  const photoIds = async () => [...(await storage.loadPhotos('map')).keys()];
+  const photoIds = async () => [
+    ...(await storage.loadMap('map')).photos.keys(),
+  ];
 
   it('keeps a removed photo for undo and deletes it when the map closes', async () => {
     await storage.createMap(newMap());
@@ -367,6 +443,14 @@ describe('unused photos', () => {
     await first.close();
     expect(await photoIds()).toEqual([]);
     await otherTab.close();
+  });
+
+  it('keeps photos of edits that could not be saved', async () => {
+    await storage.createMap(newMap());
+    const session = await storage.openMap('map');
+    await storage.addPhoto('map', 'new', photo('new'));
+    await session.close({ keepPhotos: true });
+    expect(await photoIds()).toEqual(['new']);
   });
 
   it('cleans up on opening when the tab was closed before it could', async () => {

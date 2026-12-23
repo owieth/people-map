@@ -41,7 +41,7 @@ A website that runs locally and draws a printable one-page map of the people aro
 
 - One IndexedDB database with maps and photos. Photos are keyed by map and photo id, so maps never share one. A stored photo never changes; a new crop gets a new id.
 - Undo may need a removed photo, so unused photos are deleted only when no tab has the map open. The editor holds a session (`openMap`) for that.
-- Autosave waits for a pause, saves at once when the tab is hidden, and owns the revision. The browser asks before closing a tab with unsaved edits.
+- Autosave waits for a short pause, saves at once when the tab is hidden, and owns the revision. A page that is going away cannot finish a save, so the browser asks before closing a tab with unsaved edits.
 - Failures are a `StorageError` with a code; the interface chooses the text.
 
 ## Layout (`src/layout`)

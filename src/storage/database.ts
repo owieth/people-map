@@ -96,12 +96,28 @@ export function createDatabase(name: string): Database {
     return opening;
   }
 
+  async function begin<Mode extends 'readonly' | 'readwrite'>(
+    mode: Mode
+  ): Promise<Transaction<Mode>> {
+    const opening = connect();
+    const database = await opening;
+    try {
+      return database.transaction(['maps', 'photos'], mode);
+    } catch (error) {
+      const isClosed =
+        error instanceof DOMException && error.name === 'InvalidStateError';
+      if (!isClosed) throw error;
+      // Browsers can drop a connection without saying so. Nothing was written yet.
+      forget(opening);
+      return (await connect()).transaction(['maps', 'photos'], mode);
+    }
+  }
+
   return {
     async run(mode, work) {
-      const database = await connect();
       let transaction: Transaction<typeof mode> | undefined;
       try {
-        transaction = database.transaction(['maps', 'photos'], mode);
+        transaction = await begin(mode);
         const result = await work(transaction);
         await transaction.done;
         return result;

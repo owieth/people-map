@@ -25,9 +25,13 @@ export class StorageError extends Error {
   }
 }
 
-/** Browser errors become a `StorageError`; anything else is a bug and stays as it is. */
+/**
+ * Browser errors become a `StorageError`. Anything else is a bug and stays as it
+ * is, and so does an id that is used twice (`ConstraintError`).
+ */
 export function toStorageError(error: unknown): unknown {
-  if (!(error instanceof DOMException)) return error;
+  if (!(error instanceof DOMException) || error.name === 'ConstraintError')
+    return error;
   return error.name === 'QuotaExceededError'
     ? new StorageError('full', 'There is no space left.', { cause: error })
     : new StorageError('unavailable', error.message, { cause: error });

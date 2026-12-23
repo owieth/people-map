@@ -1,4 +1,5 @@
 import type { MapId } from '@/model';
+import { toStorageError } from './errors';
 
 const lockName = (mapId: MapId) => `people-map:session:${mapId}`;
 
@@ -14,7 +15,7 @@ export async function holdSession(mapId: MapId): Promise<() => Promise<void>> {
       resolve();
       return released;
     });
-    lock.catch(reject);
+    lock.catch(error => reject(toStorageError(error)));
   });
   return async () => {
     release();
@@ -27,11 +28,15 @@ export async function whenNotOpen(
   mapId: MapId,
   work: () => Promise<void>
 ): Promise<void> {
-  await navigator.locks.request(
-    lockName(mapId),
-    { ifAvailable: true },
-    async lock => {
-      if (lock) await work();
-    }
-  );
+  try {
+    await navigator.locks.request(
+      lockName(mapId),
+      { ifAvailable: true },
+      async lock => {
+        if (lock) await work();
+      }
+    );
+  } catch (error) {
+    throw toStorageError(error);
+  }
 }

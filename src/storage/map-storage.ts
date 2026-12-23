@@ -25,9 +25,13 @@ export interface SaveInfo {
   readonly isFileCurrent: boolean;
 }
 
+export type Photos = ReadonlyMap<PhotoId, Blob>;
+
 export interface StoredMap {
   readonly document: MapDocument;
   readonly info: SaveInfo;
+  /** All of the map's photos, including those only undo in some tab needs. */
+  readonly photos: Photos;
 }
 
 export type MapListItem =
@@ -47,11 +51,12 @@ export type MapListItem =
     };
 
 export interface MapSession extends StoredMap {
-  /** Call it after the last save: it deletes the photos the stored map does not use. */
-  close(): Promise<void>;
+  /**
+   * Call it after the last save: it deletes the photos the stored map does not
+   * use. Pass `keepPhotos` while there are edits that could not be saved.
+   */
+  close(options?: { readonly keepPhotos?: boolean }): Promise<void>;
 }
-
-export type Photos = ReadonlyMap<PhotoId, Blob>;
 
 function assertRecord(
   record: MapRecord | undefined,
@@ -60,8 +65,9 @@ function assertRecord(
   if (!record) throw new StorageError('not-found', `There is no map ${mapId}.`);
 }
 
-function readDocument(record: MapRecord): MapDocument {
-  const result = parseMapDocument(record.document);
+/** Also checks documents on their way in, so a bug cannot replace a good map. */
+function parseDocument(document: unknown): MapDocument {
+  const result = parseMapDocument(document);
   if (result.ok) return result.document;
   throw new StorageError(
     result.code === 'newer-version' ? 'newer-version' : 'corrupt',
@@ -79,11 +85,6 @@ function saveInfo(record: MapRecord, { revision }: MapDocument): SaveInfo {
   };
 }
 
-function readStoredMap(record: MapRecord): StoredMap {
-  const document = readDocument(record);
-  return { document, info: saveInfo(record, document) };
-}
-
 function readTitle({ document }: MapRecord): string | undefined {
   const title = (document as { title?: unknown } | null | undefined)?.title;
   return typeof title === 'string' ? title : undefined;
@@ -91,13 +92,13 @@ function readTitle({ document }: MapRecord): string | undefined {
 
 function listItem(record: MapRecord): MapListItem {
   try {
-    const { document, info } = readStoredMap(record);
+    const document = parseDocument(record.document);
     return {
       status: 'ok',
       id: record.id,
       title: document.title,
       peopleCount: document.people.length,
-      info,
+      info: saveInfo(record, document),
     };
   } catch (error) {
     if (!(error instanceof StorageError)) throw error;
@@ -145,7 +146,7 @@ export function createMapStorage({
     record: MapRecord,
     document: MapDocument
   ): Promise<SaveInfo> {
-    const saved = withRevision(document, document.revision + 1);
+    const saved = parseDocument(withRevision(document, document.revision + 1));
     const next = { ...record, document: saved, changedAt: now() };
     await transaction.objectStore('maps').put(next);
     return saveInfo(next, saved);
@@ -161,7 +162,7 @@ export function createMapStorage({
         const record = await transaction.objectStore('maps').get(mapId);
         if (!record) return;
         const used = new Set(
-          readDocument(record).people.map(person => person.photoId)
+          parseDocument(record.document).people.map(person => person.photoId)
         );
         const photos = transaction.objectStore('photos');
         const keys = await photos.getAllKeys(photosOf(mapId));
@@ -179,7 +180,15 @@ export function createMapStorage({
     return database.run('readonly', async transaction => {
       const record = await transaction.objectStore('maps').get(mapId);
       assertRecord(record, mapId);
-      return readStoredMap(record);
+      const document = parseDocument(record.document);
+      const photos = await transaction
+        .objectStore('photos')
+        .getAll(photosOf(mapId));
+      return {
+        document,
+        info: saveInfo(record, document),
+        photos: new Map(photos.map(photo => [photo.photoId, toBlob(photo)])),
+      };
     });
   }
 
@@ -194,12 +203,15 @@ export function createMapStorage({
         .sort((a, b) => lastChanged(b) - lastChanged(a));
     },
 
-    /** Stores the map and its photos together, at revision 0. The id must be new. */
+    /**
+     * Stores the map and its photos together, at revision 0. The id must be new
+     * and random: a tab with a deleted map of the same id could overwrite it.
+     */
     async createMap(
       document: MapDocument,
       photos: Photos = new Map()
     ): Promise<SaveInfo> {
-      const created = withRevision(document, 0);
+      const created = parseDocument(withRevision(document, 0));
       const record = { id: created.id, document: created, changedAt: now() };
       const photoRecords = await Promise.all(
         [...photos].map(([photoId, photo]) =>
@@ -214,7 +226,7 @@ export function createMapStorage({
       return saveInfo(record, created);
     },
 
-    /** For reading a map once. The editor uses `openMap`. */
+    /** For reading a map once, such as for an export. The editor uses `openMap`. */
     loadMap,
 
     /** Keeps every photo of the map until all tabs have closed their session. */
@@ -225,9 +237,9 @@ export function createMapStorage({
         const stored = await loadMap(mapId);
         return {
           ...stored,
-          async close() {
+          async close({ keepPhotos = false } = {}) {
             await release();
-            await removeUnusedPhotos(mapId);
+            if (!keepPhotos) await removeUnusedPhotos(mapId);
           },
         };
       } catch (error) {
@@ -244,7 +256,7 @@ export function createMapStorage({
       return database.run('readwrite', async transaction => {
         const record = await transaction.objectStore('maps').get(document.id);
         assertRecord(record, document.id);
-        const { revision } = readDocument(record);
+        const { revision } = parseDocument(record.document);
         if (revision !== document.revision) {
           throw new StorageError(
             'stale',
@@ -260,7 +272,7 @@ export function createMapStorage({
       return database.run('readwrite', async transaction => {
         const record = await transaction.objectStore('maps').get(mapId);
         assertRecord(record, mapId);
-        const renamed = renameMap(readDocument(record), title);
+        const renamed = renameMap(parseDocument(record.document), title);
         return writeDocument(transaction, record, renamed);
       });
     },
@@ -276,7 +288,7 @@ export function createMapStorage({
           fileSavedRevision: revision,
         };
         await transaction.objectStore('maps').put(next);
-        return saveInfo(next, readDocument(record));
+        return saveInfo(next, parseDocument(record.document));
       });
     },
 
@@ -303,14 +315,6 @@ export function createMapStorage({
         assertRecord(record, mapId);
         await transaction.objectStore('photos').add(photoRecord);
       });
-    },
-
-    /** Every stored photo of the map, including those only undo can bring back. */
-    async loadPhotos(mapId: MapId): Promise<Photos> {
-      const records = await database.run('readonly', transaction =>
-        transaction.objectStore('photos').getAll(photosOf(mapId))
-      );
-      return new Map(records.map(photo => [photo.photoId, toBlob(photo)]));
     },
 
     /** Closes the connection; the next call opens it again. */
