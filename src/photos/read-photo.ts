@@ -47,9 +47,10 @@ export async function readPhoto(file: Blob): Promise<OpenPhoto> {
   if (file.size > MAX_SIZE) throw new PhotoError('too-large');
   // An SVG is a document with scripts and links, not a photo.
   if (file.type === 'image/svg+xml') throw new PhotoError('not-a-photo');
+  const url = URL.createObjectURL(file);
+  const release = () => URL.revokeObjectURL(url);
   const image = new Image();
-  image.src = URL.createObjectURL(file);
-  const release = () => URL.revokeObjectURL(image.src);
+  image.src = url;
   try {
     await image.decode();
     return { image, release };
