@@ -508,3 +508,19 @@ test('photos dropped on empty space become new people', async ({ page }) => {
   await expect(photoOn(page, 'Kim Example')).toHaveCount(1);
   expect(await readStoredPhotos(page)).toHaveLength(2);
 });
+
+test('the whole crop dialog fits a phone on its side', async ({ page }) => {
+  await page.setViewportSize({ width: 740, height: 360 });
+  await paste(page, [await photo('one.jpg'), await photo('two.jpg')]);
+  await expect(page.getByLabel('Position of the photo')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Enter a name first.')).toBeVisible();
+  for (const part of [
+    page.getByLabel('Position of the photo'),
+    page.getByLabel('Name'),
+    ...['Cancel', 'Skip', 'Add person'].map(name =>
+      dialog(page).getByRole('button', { name })
+    ),
+  ])
+    await expect(part).toBeInViewport({ ratio: 1 });
+});

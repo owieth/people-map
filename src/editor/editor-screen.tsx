@@ -103,7 +103,7 @@ function MapNotOpened({ error }: { readonly error: StorageError }) {
       </p>
       <Link
         href="/"
-        className="rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="inline-flex min-h-11 items-center rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         All maps
       </Link>

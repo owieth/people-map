@@ -13,7 +13,7 @@ const VARIANTS = {
 
 const SIZES = {
   default: 'h-11 px-5',
-  small: 'h-9 px-3 text-sm',
+  small: 'h-9 px-3 text-sm pointer-coarse:h-11',
   /** For a single icon; needs an `aria-label`. */
   icon: 'size-11',
 };

@@ -41,9 +41,11 @@ function MapRow({
         {map.status === 'ok' ? (
           <Link
             href={mapHref(map.id)}
-            className="block truncate rounded-sm font-serif text-lg font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="relative block rounded-sm font-serif text-lg font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            {title}
+            {/* A larger area to tap than to see. */}
+            <span aria-hidden className="absolute inset-x-0 -inset-y-2.5" />
+            <span className="block truncate">{title}</span>
           </Link>
         ) : (
           <p className="truncate font-serif text-lg font-semibold text-ink-muted">

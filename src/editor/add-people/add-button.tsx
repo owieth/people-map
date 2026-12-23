@@ -8,6 +8,7 @@ export function AddButton({
   takesFocus,
   onBlur,
   onClick,
+  className,
 }: {
   readonly text: string;
   /** The accessible name; contains the text. */
@@ -17,6 +18,7 @@ export function AddButton({
   readonly takesFocus: boolean;
   readonly onBlur: () => void;
   readonly onClick: () => void;
+  readonly className?: string;
 }) {
   return (
     <button
@@ -33,8 +35,9 @@ export function AddButton({
         'relative flex h-7 items-center justify-center gap-1 rounded-full border border-accent bg-card text-sm font-semibold whitespace-nowrap text-accent select-none',
         'hover:bg-accent hover:text-on-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         // A larger area to tap than to see.
-        'before:absolute before:-inset-1.5',
-        showsText ? 'pr-2.5 pl-1.5' : 'w-7'
+        'before:absolute before:-inset-1.5 pointer-coarse:before:-inset-2.25',
+        showsText ? 'pr-2.5 pl-1.5' : 'w-7',
+        className
       )}
     >
       <Plus aria-hidden className="size-4" />

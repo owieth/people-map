@@ -166,22 +166,24 @@ export function zoomAt(
 const REVEAL_MARGIN = 16;
 
 /**
- * The smallest move that brings `rect` fully on screen, above `bottomInset`
- * pixels of controls; none if it already is.
+ * The smallest move that brings `rect` fully on screen, between `topInset` and
+ * `bottomInset` pixels of controls; none if it already is.
  */
 export function revealRect(
   viewport: Viewport,
   rect: Rect,
   size: Size,
-  bottomInset = 0
+  bottomInset = 0,
+  topInset = 0
 ): Viewport {
   const { scale } = viewport;
-  const before = REVEAL_MARGIN / scale;
+  const margin = REVEAL_MARGIN / scale;
   const revealAxis = (
     start: number,
     from: number,
     length: number,
     visible: number,
+    before: number,
     after: number
   ) => {
     const first = from - before;
@@ -194,16 +196,34 @@ export function revealRect(
     rect.x,
     rect.width,
     size.width / scale,
-    before
+    margin,
+    margin
   );
   const y = revealAxis(
     viewport.y,
     rect.y,
     rect.height,
     size.height / scale,
+    (REVEAL_MARGIN + topInset) / scale,
     (REVEAL_MARGIN + bottomInset) / scale
   );
   return x === viewport.x && y === viewport.y ? viewport : { x, y, scale };
+}
+
+/** In pixels: on a narrower view the buttons at the top take the whole row. */
+const NARROW_WIDTH = 480;
+
+/** Also keeps the selected card below the buttons at the top, as far as it fits. */
+export function revealSelected(
+  viewport: Viewport,
+  card: Rect,
+  size: Size,
+  bottomInset: number
+): Viewport {
+  const isNarrow = size.width < NARROW_WIDTH;
+  const free = size.height - card.height * viewport.scale - BOTTOM_ROOM;
+  const topInset = isNarrow ? Math.min(TOP_ROOM, free) - REVEAL_MARGIN : 0;
+  return revealRect(viewport, card, size, bottomInset, Math.max(topInset, 0));
 }
 
 function middleOf({ x, y, width, height }: Rect): Point {

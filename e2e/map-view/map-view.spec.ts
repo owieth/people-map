@@ -438,6 +438,8 @@ for (const theme of ['screen', 'print']) {
     browserName,
     harnessUrl,
   }) => {
+    // Two browsers and millions of pixels.
+    test.slow();
     test.skip(browserName !== 'chromium', 'One run compares both browsers.');
     const url = `${harnessUrl}?map=sample&still=${theme}`;
     const [one, other] = await Promise.all(

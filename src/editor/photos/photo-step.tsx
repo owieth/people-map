@@ -138,7 +138,10 @@ export function PhotoStep({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form
+      onSubmit={submit}
+      className="flex flex-col gap-4 short:grid short:grid-cols-[auto_minmax(0,1fr)] short:content-start short:gap-x-0 short:gap-y-2 short:*:col-start-2"
+    >
       {readProblem !== undefined && (
         <div className="flex flex-col gap-1.5">
           <p className="truncate font-semibold">{file.name}</p>
@@ -148,7 +151,7 @@ export function PhotoStep({
       {!cropped && readProblem === undefined && (
         <div
           role="status"
-          className="flex size-64 items-center justify-center self-center rounded-md bg-line/40 text-sm text-ink-muted"
+          className="flex aspect-square w-64 max-w-full items-center justify-center self-center rounded-md bg-line/40 text-sm text-ink-muted short:col-start-1! short:row-[1/span_4] short:mr-6 short:w-[min(16rem,calc(100dvh-8rem),30vw)]"
         >
           Opening the photo…
         </div>
@@ -181,7 +184,7 @@ export function PhotoStep({
       )}
       <ErrorText>{saveProblem}</ErrorText>
       {readProblem === undefined ? (
-        <div className="flex flex-wrap justify-end gap-3">
+        <div className="flex flex-wrap justify-end gap-3 short:gap-1">
           <Button variant="quiet" disabled={isPending} onClick={onCancel}>
             Cancel
           </Button>

@@ -18,6 +18,7 @@ import {
   isTooSmall,
   panBy,
   revealRect,
+  revealSelected,
   zoomAt,
   type Size,
   type Viewport,
@@ -94,7 +95,7 @@ export function useViewport(
     if (needsCloseUp) return null;
     return {
       ...view,
-      viewport: revealRect(current, selectedRect, within, bottomInset),
+      viewport: revealSelected(current, selectedRect, within, bottomInset),
     };
   };
 
@@ -212,7 +213,7 @@ export function useViewport(
       current =>
         current && {
           ...current,
-          viewport: revealRect(
+          viewport: revealSelected(
             clampViewport(current.viewport, area, next),
             selectedRect,
             next,
@@ -261,6 +262,11 @@ export function useViewport(
     fit: () => {
       setMoved(null);
       setWholeMapFor(selectedPersonId);
+    },
+    /** For choosing the selected person again. */
+    showSelected: () => {
+      setWholeMapFor(null);
+      if (moved && size) setMoved(viewFor(moved, size));
     },
     pan: (dx: number, dy: number) => change(current => panBy(current, dx, dy)),
     reveal,
