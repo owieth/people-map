@@ -7,20 +7,23 @@ import {
   type RefObject,
   useRef,
   useState,
-  useTransition,
 } from 'react';
 import { Button } from './button';
 import { DIALOG_STYLES } from './dialog-styles';
+import { ErrorText } from './error-text';
+import { usePending } from './use-pending';
 
 export interface ConfirmDialogProps {
-  /** The button that opens it. */
-  readonly trigger: ReactElement;
+  /** The button that opens it. Without one, control it with `open`. */
+  readonly trigger?: ReactElement;
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
   readonly title: string;
   /** Say what is lost. */
   readonly description: ReactNode;
   readonly confirmLabel: string;
   /** Resolve with a message to show it and keep the dialog open. */
-  readonly onConfirm: () => Promise<string | undefined>;
+  readonly onConfirm?: () => Promise<string | undefined>;
   readonly onConfirmed?: () => void;
   /** Takes the focus afterwards when the trigger disappears with the deleted item. */
   readonly focusAfterConfirm?: RefObject<HTMLElement | null>;
@@ -29,6 +32,8 @@ export interface ConfirmDialogProps {
 /** For destructive actions. */
 export function ConfirmDialog({
   trigger,
+  open: controlledOpen,
+  onOpenChange,
   title,
   description,
   confirmLabel,
@@ -36,24 +41,31 @@ export function ConfirmDialog({
   onConfirmed,
   focusAfterConfirm,
 }: ConfirmDialogProps) {
-  const [open, setOpen] = useState(false);
-  const [isPending, startConfirming] = useTransition();
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const [isPending, run] = usePending();
   const [error, setError] = useState<string>();
   const wasConfirmed = useRef(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
+  function setOpen(next: boolean) {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  }
+
   function changeOpen(next: boolean) {
     if (isPending) return;
-    if (next) {
-      wasConfirmed.current = false;
-      setError(undefined);
-    }
+    wasConfirmed.current = false;
+    setError(undefined);
     setOpen(next);
   }
 
   function confirm() {
-    startConfirming(async () => {
-      const problem = await onConfirm();
+    run(async () => {
+      const problem = await onConfirm?.().catch(reason => {
+        console.error(reason);
+        return 'Something went wrong. Please try again.';
+      });
       setError(problem);
       if (problem !== undefined) return;
       wasConfirmed.current = true;
@@ -64,7 +76,7 @@ export function ConfirmDialog({
 
   return (
     <AlertDialog.Root open={open} onOpenChange={next => changeOpen(next)}>
-      <AlertDialog.Trigger render={trigger} />
+      {trigger && <AlertDialog.Trigger render={trigger} />}
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={DIALOG_STYLES.backdrop} />
         <AlertDialog.Popup
@@ -80,18 +92,25 @@ export function ConfirmDialog({
           <AlertDialog.Description className="text-pretty text-ink-muted">
             {description}
           </AlertDialog.Description>
-          {error !== undefined && (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          )}
+          <ErrorText>{error}</ErrorText>
           <div className={DIALOG_STYLES.actions}>
             <AlertDialog.Close
-              render={<Button ref={cancelRef} disabled={isPending} />}
+              render={
+                <Button
+                  ref={cancelRef}
+                  disabled={isPending}
+                  focusableWhenDisabled
+                />
+              }
             >
               Cancel
             </AlertDialog.Close>
-            <Button variant="danger" disabled={isPending} onClick={confirm}>
+            <Button
+              variant="danger"
+              disabled={isPending}
+              focusableWhenDisabled
+              onClick={confirm}
+            >
               {confirmLabel}
             </Button>
           </div>

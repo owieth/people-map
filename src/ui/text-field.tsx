@@ -10,7 +10,7 @@ export interface TextFieldProps extends Omit<
 > {
   readonly label: ReactNode;
   readonly labelClassName?: string;
-  /** Shown under the field, which is then marked as invalid. */
+  /** Only for an invalid value. Focus the field when it appears, so it is announced. */
   readonly error?: string;
   readonly className?: string;
 }
