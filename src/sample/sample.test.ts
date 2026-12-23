@@ -142,11 +142,22 @@ describe('stress fixtures', () => {
       'sister',
       'half-brother',
       'half-sister',
+      'stepsister', // Through the step link of the stepfather.
     ]);
     expect(index.stepSiblingsOf('center').map(({ id }) => id)).toEqual([
       'stepbrother',
-      'stepsister',
     ]);
+  });
+
+  it('has siblings joined only by sibling links', () => {
+    const { linkedSiblingsOf, parentsOf } = createFamilyIndex(
+      FIXTURES.linkedSiblings
+    );
+    expect(linkedSiblingsOf('center').map(({ id }) => id)).toEqual([
+      'sister',
+      'brother',
+    ]);
+    expect(parentsOf('center')).toEqual([]);
   });
 
   it('has relatives who are also colleagues', () => {
@@ -155,6 +166,10 @@ describe('stress fixtures', () => {
     expect(names(index.siblingsOf('center'))).toEqual(['sister']);
     expect(groupsOf(document, 'sister')).toHaveLength(2);
     expect(groupsOf(document, 'cousin')).toHaveLength(1);
+    expect(groupsOf(document, 'colleague')).toEqual([
+      { personId: 'colleague', groupId: 'bakery', primary: false },
+      { personId: 'colleague', groupId: 'choir', primary: true },
+    ]);
   });
 
   it('has people who have died, with and without a photo', () => {

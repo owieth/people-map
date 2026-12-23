@@ -3,6 +3,13 @@ import { defineMap } from './define-map';
 import { createSampleMap } from './sample-map';
 
 type NewPerson = Omit<Person, 'order'>;
+type DetailedPerson = readonly [
+  id: string,
+  name: string,
+  gender?: 'female' | 'male',
+  /** Replaces the photo, job and workplace. */
+  details?: Partial<NewPerson>,
+];
 
 const onePerson = defineMap({
   id: 'one-person',
@@ -29,7 +36,10 @@ const oneKnownParent = defineMap({
   ],
 });
 
-/** Both parents divorced and married again: half- and step-siblings on both sides. */
+/**
+ * Both parents divorced and married again: half- and step-siblings on both sides.
+ * Only the stepfather has a step link; the stepmother follows from the marriage.
+ */
 const remarriedParents = defineMap({
   id: 'remarried-parents',
   title: 'Remarried parents',
@@ -66,6 +76,7 @@ const remarriedParents = defineMap({
     ['stepmother', 'stepbrother'],
     ['stepmother-ex', 'stepbrother'],
     ['stepfather', 'stepsister'],
+    ['stepfather', 'center', 'step'],
   ],
   partners: [
     ['father', 'mother', 'divorced'],
@@ -77,7 +88,7 @@ const remarriedParents = defineMap({
   ],
 });
 
-/** Three generations and a friend share one name. */
+/** Four generations, a friend and a colleague share one name, as do two groups. */
 const duplicateNames = defineMap({
   id: 'duplicate-names',
   title: 'Duplicate names',
@@ -100,7 +111,10 @@ const duplicateNames = defineMap({
   ],
 });
 
-/** The sister, the partner and a cousin also work with the person in the middle. */
+/**
+ * The sister, the partner and a cousin also work with the person in the middle.
+ * The first group of the colleague is not their primary one.
+ */
 const relativeColleague = defineMap({
   id: 'relative-colleague',
   title: 'Relatives who are colleagues',
@@ -136,6 +150,7 @@ const relativeColleague = defineMap({
       members: ['colleague', 'sister'],
     },
   ],
+  primaryGroups: { colleague: 'choir' },
 });
 
 const deceasedPeople = defineMap({
@@ -181,6 +196,54 @@ const deceasedPeople = defineMap({
   ],
 });
 
+/** Siblings without known parents, a former partner and a parent link of unknown type. */
+const linkedSiblings = defineMap({
+  id: 'linked-siblings',
+  title: 'Siblings without known parents',
+  people: [
+    { id: 'center', name: 'Robin Hale' },
+    { id: 'sister', name: 'Nell Hale', gender: 'female' },
+    { id: 'brother', name: 'Toby Hale', gender: 'male' },
+    { id: 'former-partner', name: 'Joan Pike', gender: 'female' },
+    { id: 'partner', name: 'Sam Ortley' },
+    { id: 'partner-sibling', name: 'Tess Ortley' },
+    { id: 'child', name: 'Iris Pike', gender: 'female' },
+  ],
+  parents: [
+    ['former-partner', 'child'],
+    ['center', 'child', 'unknown'],
+  ],
+  partners: [
+    ['center', 'former-partner', 'separated'],
+    ['center', 'partner', 'partner'],
+  ],
+  siblings: [
+    ['center', 'sister'],
+    ['center', 'brother'],
+    ['sister', 'brother'],
+    ['partner', 'partner-sibling'],
+  ],
+});
+
+/**
+ * Letters the app's fonts do not contain. The browser falls back to a system font,
+ * so exact widths differ between computers.
+ */
+const otherScripts = defineMap({
+  id: 'other-scripts',
+  title: 'Other scripts',
+  people: [
+    { id: 'center', name: 'ใจดี มีความสุข' },
+    { id: 'mother', name: '山川 花子', gender: 'female' },
+    { id: 'friend', name: 'نور الصباح' },
+    { id: 'other', name: 'Robin 🌿' },
+  ],
+  parents: [['mother', 'center']],
+  groups: [
+    { id: 'friends', name: 'เพื่อน', type: 'friends', members: ['friend'] },
+  ],
+});
+
 const LONG_WORD = 'Winterbottomshirehamptonfordinghamworthington';
 
 /** Long names with and without places to break, up to the longest the model allows. */
@@ -214,7 +277,7 @@ const longNames = defineMap({
       name: 'Ng O',
       customLabel: 'Partner in life, in business and on every long walk',
     },
-    { id: 'child', name: 'สมชาย ใจดีมีความสุขทุกวัน' },
+    { id: 'child', name: 'Maximiliana-Josephine Hale' },
     { id: 'friend', name: 'Bartholomew Montgomery-Thistlewood-Ainsley III' },
   ],
   parents: [
@@ -258,17 +321,31 @@ const JOBS = [
 ];
 const WORKPLACES = ['City Hospital', 'Northfield School', 'Alder & Sons'];
 const LOCATIONS = ['Bristol', 'Newcastle upon Tyne', 'Leeds', 'Cardiff'];
-const FACES = ['clara', 'james', 'helen', 'ben', 'kate', 'george', 'edith'];
+const FACES = {
+  female: ['clara', 'grace', 'laura', 'kate', 'susan', 'ella', 'lucy'],
+  male: ['james', 'ben', 'daniel', 'robert', 'peter', 'oliver'],
+};
 
-/** Adds believable details by position. Every third person has no photo. */
-function withDetails(person: NewPerson, index: number): NewPerson {
+/** Adds details by position. About half of the people have a photo. */
+function withDetails(
+  [id, name, gender, details]: DetailedPerson,
+  index: number
+): NewPerson {
+  const faces = gender ? FACES[gender] : [];
+  const hasPhoto = !details && faces.length > 0 && index % 3 > 0;
   return {
-    job: JOBS[index % JOBS.length],
+    id,
+    name,
     location: LOCATIONS[index % LOCATIONS.length],
-    ...(index % 2 ? { workplace: WORKPLACES[index % WORKPLACES.length] } : {}),
-    ...(index % 3 ? { photoId: `sample-${FACES[index % FACES.length]}` } : {}),
+    ...(gender ? { gender } : {}),
+    ...(hasPhoto ? { photoId: `sample-${faces[index % faces.length]}` } : {}),
     ...(index % 5 ? {} : { birthday: { month: (index % 12) + 1, day: 12 } }),
-    ...person,
+    ...(details ?? {
+      job: JOBS[index % JOBS.length],
+      ...(index % 2
+        ? { workplace: WORKPLACES[index % WORKPLACES.length] }
+        : {}),
+    }),
   };
 }
 
@@ -276,73 +353,80 @@ function numbered(prefix: string, count: number): readonly string[] {
   return Array.from({ length: count }, (_, index) => `${prefix}-${index + 1}`);
 }
 
-/** A full map: 26 relatives, 32 people in five groups and 2 without a group. */
+const SIXTY_PEOPLE: readonly DetailedPerson[] = [
+  ['center', 'Robin Hale'],
+  [
+    'grandfather-1',
+    'Walter Hale',
+    'male',
+    { photoId: 'sample-arthur', deceased: true },
+  ],
+  ['grandmother-1', 'Ivy Hale', 'female', { photoId: 'sample-edith' }],
+  ['grandfather-2', 'Frank Osborn', 'male', { photoId: 'sample-harold' }],
+  ['grandmother-2', 'Nora Osborn', 'female', { photoId: 'sample-margaret' }],
+  ['father', 'Martin Hale', 'male'],
+  ['mother', 'Ruth Hale', 'female'],
+  ['sister', 'Nell Hale', 'female'],
+  ['brother', 'Toby Hale', 'male'],
+  ['sibling', 'Alex Hale'],
+  ['partner', 'Sam Ortley'],
+  ['partner-father', 'Victor Ortley', 'male'],
+  ['partner-mother', 'Celia Ortley', 'female'],
+  ['partner-sister', 'Tess Ortley', 'female'],
+  ['partner-brother', 'Hugh Ortley', 'male'],
+  ['daughter', 'Poppy Hale', 'female', { photoId: 'sample-mia' }],
+  ['son', 'Jack Hale', 'male', {}],
+  ['child', 'Charlie Hale', undefined, {}],
+  ['uncle', 'Simon Hale', 'male'],
+  ['aunt', 'Beth Osborn', 'female'],
+  ['cousin-1', 'Adam Hale', 'male'],
+  ['cousin-2', 'Vera Hale', 'female'],
+  ['cousin-3', 'Rory Osborn'],
+  ['niece', 'Lottie Hale', 'female', {}],
+  ['nephew', 'Finn Hale', 'male', { photoId: 'sample-theo' }],
+  ['sister-partner', 'Miles Barrow', 'male'],
+  ['school-1', 'Amelia Stone', 'female'],
+  ['school-2', 'Lewis Fairfax', 'male'],
+  ['school-3', 'Rosie Kendall', 'female'],
+  ['school-4', 'Owen Blake', 'male'],
+  ['school-5', 'Phoebe Langley', 'female'],
+  ['school-6', 'Isaac Thorne', 'male'],
+  ['school-7', 'Megan Ashby', 'female'],
+  ['work-1', 'Philippa Westbrook', 'female'],
+  ['work-2', 'Dennis Crowe', 'male'],
+  ['work-3', 'Anita Sharpe', 'female'],
+  ['work-4', 'Gordon Millbank', 'male'],
+  ['work-5', 'Tamsin Rowe', 'female'],
+  ['work-6', 'Christopher Hathaway', 'male'],
+  ['work-7', 'Leah Winters', 'female'],
+  ['work-8', 'Howard Finch', 'male'],
+  ['work-9', 'Imogen Pratt', 'female'],
+  ['club-1', 'Russell Dean', 'male'],
+  ['club-2', 'Cora Millward', 'female'],
+  ['club-3', 'Stephen Garland', 'male'],
+  ['club-4', 'Freya Norwood', 'female'],
+  ['club-5', 'Alan Birch', 'male'],
+  ['club-6', 'Denise Harrow', 'female'],
+  ['street-1', 'Edwin Shaw', 'male'],
+  ['street-2', 'Paula Greaves', 'female'],
+  ['street-3', 'Marcus Tilley', 'male'],
+  ['street-4', 'Yvonne Clarke', 'female'],
+  ['street-5', 'Reginald Moss', 'male'],
+  ['band-1', 'Jasper Quinn', 'male'],
+  ['band-2', 'Bridget Vaughan', 'female'],
+  ['band-3', 'Desmond Lark', 'male'],
+  ['band-4', 'Esme Hollis', 'female'],
+  ['band-5', 'Patrick Rudd', 'male'],
+  ['other-1', 'Dr Judith Penrose', 'female'],
+  ['other-2', 'Mr Bellamy', 'male'],
+];
+
+/** 26 people in the family, 32 in five groups and 2 without a group. */
 const sixtyPeople = defineMap({
   id: 'sixty-people',
   title: 'Sixty people',
   page: { paper: 'a3', orientation: 'landscape' },
-  people: [
-    { id: 'center', name: 'Robin Hale' },
-    { id: 'grandfather-1', name: 'Walter Hale', gender: 'male' as const },
-    { id: 'grandmother-1', name: 'Ivy Hale', gender: 'female' as const },
-    { id: 'grandfather-2', name: 'Frank Osborn', gender: 'male' as const },
-    { id: 'grandmother-2', name: 'Nora Osborn', gender: 'female' as const },
-    { id: 'father', name: 'Martin Hale', gender: 'male' as const },
-    { id: 'mother', name: 'Ruth Hale', gender: 'female' as const },
-    { id: 'sister', name: 'Nell Hale', gender: 'female' as const },
-    { id: 'brother', name: 'Toby Hale', gender: 'male' as const },
-    { id: 'sibling', name: 'Alex Hale' },
-    { id: 'partner', name: 'Sam Ortley' },
-    { id: 'partner-father', name: 'Victor Ortley', gender: 'male' as const },
-    { id: 'partner-mother', name: 'Celia Ortley', gender: 'female' as const },
-    { id: 'partner-sister', name: 'Tess Ortley', gender: 'female' as const },
-    { id: 'partner-brother', name: 'Hugh Ortley', gender: 'male' as const },
-    { id: 'daughter', name: 'Poppy Hale', gender: 'female' as const },
-    { id: 'son', name: 'Jack Hale', gender: 'male' as const },
-    { id: 'child', name: 'Charlie Hale' },
-    { id: 'uncle', name: 'Simon Hale', gender: 'male' as const },
-    { id: 'aunt', name: 'Beth Osborn', gender: 'female' as const },
-    { id: 'cousin-1', name: 'Adam Hale', gender: 'male' as const },
-    { id: 'cousin-2', name: 'Vera Hale', gender: 'female' as const },
-    { id: 'cousin-3', name: 'Rory Osborn' },
-    { id: 'niece', name: 'Lottie Hale', gender: 'female' as const },
-    { id: 'nephew', name: 'Finn Hale', gender: 'male' as const },
-    { id: 'sister-partner', name: 'Miles Barrow', gender: 'male' as const },
-    { id: 'school-1', name: 'Amelia Stone' },
-    { id: 'school-2', name: 'Lewis Fairfax' },
-    { id: 'school-3', name: 'Rosie Kendall' },
-    { id: 'school-4', name: 'Owen Blake' },
-    { id: 'school-5', name: 'Phoebe Langley' },
-    { id: 'school-6', name: 'Isaac Thorne' },
-    { id: 'school-7', name: 'Megan Ashby' },
-    { id: 'work-1', name: 'Philippa Westbrook' },
-    { id: 'work-2', name: 'Dennis Crowe' },
-    { id: 'work-3', name: 'Anita Sharpe' },
-    { id: 'work-4', name: 'Gordon Mills' },
-    { id: 'work-5', name: 'Tamsin Rowe' },
-    { id: 'work-6', name: 'Christopher Hathaway' },
-    { id: 'work-7', name: 'Leah Winters' },
-    { id: 'work-8', name: 'Howard Finch' },
-    { id: 'work-9', name: 'Imogen Pratt' },
-    { id: 'club-1', name: 'Russell Dean' },
-    { id: 'club-2', name: 'Cora Millward' },
-    { id: 'club-3', name: 'Stephen Garland' },
-    { id: 'club-4', name: 'Freya Norwood' },
-    { id: 'club-5', name: 'Alan Birch' },
-    { id: 'club-6', name: 'Denise Harrow' },
-    { id: 'street-1', name: 'Edwin Shaw' },
-    { id: 'street-2', name: 'Paula Greaves' },
-    { id: 'street-3', name: 'Marcus Tilley' },
-    { id: 'street-4', name: 'Yvonne Clarke' },
-    { id: 'street-5', name: 'Reginald Moss' },
-    { id: 'band-1', name: 'Jasper Quinn' },
-    { id: 'band-2', name: 'Bridget Vaughan' },
-    { id: 'band-3', name: 'Desmond Lark' },
-    { id: 'band-4', name: 'Esme Hollis' },
-    { id: 'band-5', name: 'Patrick Rudd' },
-    { id: 'other-1', name: 'Dr Judith Penrose' },
-    { id: 'other-2', name: 'Mr Bellamy' },
-  ].map(withDetails),
+  people: SIXTY_PEOPLE.map(withDetails),
   parents: [
     ['grandfather-1', 'father'],
     ['grandmother-1', 'father'],
@@ -432,8 +516,10 @@ export const FIXTURES = {
   onePerson,
   sixtyPeople,
   longNames,
+  otherScripts,
   duplicateNames,
   oneKnownParent,
+  linkedSiblings,
   remarriedParents,
   relativeColleague,
   deceasedPeople,
