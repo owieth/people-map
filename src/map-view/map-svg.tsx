@@ -272,14 +272,21 @@ function PortraitImage({
   );
 }
 
+/**
+ * Chromium on Linux rounds the width of small letters to whole pixels. Drawing
+ * them large and scaling down gives the same widths in every browser.
+ */
+const TEXT_SCALE = 10;
+
 function Text({ line, theme }: { line: TextLine; theme: MapTheme }) {
   return (
     <text
-      x={line.x}
-      y={line.baseline}
+      transform={`scale(${1 / TEXT_SCALE})`}
+      x={line.x * TEXT_SCALE}
+      y={line.baseline * TEXT_SCALE}
       textAnchor={line.anchor}
       fontFamily={FONT_FAMILIES[line.style.family]}
-      fontSize={line.style.size}
+      fontSize={line.style.size * TEXT_SCALE}
       fontWeight={line.style.weight}
       fill={theme.text[line.role]}
     >
