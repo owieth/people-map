@@ -235,8 +235,8 @@ for (const name of ['sample', 'longNames', 'otherScripts', 'sixtyPeople']) {
             const card = text
               .closest('[data-person-id]')
               ?.querySelector('rect')
-              ?.getBBox();
-            const box = (text as SVGTextElement).getBBox();
+              ?.getBoundingClientRect();
+            const box = text.getBoundingClientRect();
             return (
               !card ||
               box.x < card.x ||
@@ -273,8 +273,9 @@ async function drawStill(browserType: BrowserType, url: string) {
     });
     const texts = await map(page).evaluate(svg =>
       [...svg.querySelectorAll('text')].map(text => {
-        const { x, y, width, height } = text.getBBox();
-        return { text: text.textContent, x, y, width, height };
+        const { x, width } = text.getBBox();
+        const scale = text.transform.baseVal.consolidate()?.matrix.a ?? 1;
+        return { text: text.textContent, x: x * scale, width: width * scale };
       })
     );
     return { texts, image: await map(page).screenshot() };
@@ -334,14 +335,12 @@ for (const theme of ['screen', 'print']) {
     expect(other.texts.map(({ text }) => text)).toEqual(
       one.texts.map(({ text }) => text)
     );
-    // The engines round letter widths differently, most of all on Linux.
     one.texts.forEach((text, index) => {
-      const tolerance = 0.3 + text.width * 0.02;
       for (const key of ['x', 'width'] as const)
         expect(
           Math.abs(text[key] - other.texts[index][key]),
           `${key} of "${text.text}"`
-        ).toBeLessThan(tolerance);
+        ).toBeLessThan(0.5);
     });
     expect(await compareImages(page, [one.image, other.image])).toBeLessThan(
       0.002
