@@ -5,7 +5,7 @@ import type { PersonId } from '@/model';
 import { Dialog } from '@/ui';
 import { useEditorState, useEditorStore } from '../editor-context';
 import type { PhotoRequest } from '../editor-store';
-import { focusMap } from '../focus-when-shown';
+import { focusMap, focusPanel } from '../focus-when-shown';
 import { listenForPastedPhotos } from './pasted-photos';
 import { PhotoStep } from './photo-step';
 
@@ -64,7 +64,9 @@ function PhotoDialog({ request }: { readonly request: PhotoRequest }) {
         if (!open && !isSaving) end();
       }}
       finalFocus={() => {
-        returnFocus(lastFocus);
+        // The panel opens with the last new person.
+        if (lastAdded.current) focusPanel();
+        else returnFocus(lastFocus);
         return false;
       }}
       title={person ? `Photo of ${person.name}` : `New person${count}`}
