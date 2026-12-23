@@ -7,6 +7,8 @@ export const mapSans = localFont({
     { path: "./fonts/SourceSans3-Semibold.ttf.woff2", weight: "600" },
   ],
   variable: "--font-map-sans",
+  // Preloading covers both weights, and browsers warn when a page uses only one.
+  preload: false,
   declarations: [{ prop: "font-family", value: "mapSans" }],
 });
 
