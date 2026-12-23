@@ -131,7 +131,10 @@ test('saving to a file, deleting everything and importing restores the map', asy
   const downloading = page.waitForEvent('download');
   await dialog.getByRole('button', { name: 'Save file' }).click();
   const download = await downloading;
-  expect(download.suggestedFilename()).toBe('Clara everyone.people-map.json');
+  // WebKit on Linux replaces the space.
+  expect(download.suggestedFilename()).toMatch(
+    /^Clara[ _]everyone\.people-map\.json$/
+  );
   await expect(dialog).toBeHidden();
   await expect(saveToFile(page)).toBeFocused();
   await expect(page.getByText(/^In a file since/)).toBeVisible();
