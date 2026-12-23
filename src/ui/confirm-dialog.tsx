@@ -24,6 +24,7 @@ export interface ConfirmDialogProps {
   readonly confirmLabel: string;
   /** Resolve with a message to show it and keep the dialog open. */
   readonly onConfirm?: () => Promise<string | undefined>;
+  /** Called once the dialog is gone and the focus is back, so it may remove the trigger. */
   readonly onConfirmed?: () => void;
   /** Takes the focus afterwards when the trigger disappears with the deleted item. */
   readonly focusAfterConfirm?: RefObject<HTMLElement | null>;
@@ -46,6 +47,7 @@ export function ConfirmDialog({
   const [isPending, run] = usePending();
   const [error, setError] = useState<string>();
   const wasConfirmed = useRef(false);
+  const isReportDue = useRef(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   function setOpen(next: boolean) {
@@ -69,22 +71,38 @@ export function ConfirmDialog({
       setError(problem);
       if (problem !== undefined) return;
       wasConfirmed.current = true;
+      isReportDue.current = true;
       setOpen(false);
-      onConfirmed?.();
     });
   }
 
+  function returnFocus() {
+    const target = wasConfirmed.current && focusAfterConfirm?.current;
+    if (!target) return true;
+    // Base UI would pass the focus on to the first control inside the target.
+    queueMicrotask(() => target.focus({ preventScroll: true }));
+    return false;
+  }
+
+  function reportAfterClosing(isOpen: boolean) {
+    if (isOpen || !isReportDue.current) return;
+    isReportDue.current = false;
+    onConfirmed?.();
+  }
+
   return (
-    <AlertDialog.Root open={open} onOpenChange={next => changeOpen(next)}>
+    <AlertDialog.Root
+      open={open}
+      onOpenChange={next => changeOpen(next)}
+      onOpenChangeComplete={reportAfterClosing}
+    >
       {trigger && <AlertDialog.Trigger render={trigger} />}
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={DIALOG_STYLES.backdrop} />
         <AlertDialog.Popup
           className={DIALOG_STYLES.popup}
           initialFocus={cancelRef}
-          finalFocus={() =>
-            (wasConfirmed.current && focusAfterConfirm?.current) || true
-          }
+          finalFocus={returnFocus}
         >
           <AlertDialog.Title className={DIALOG_STYLES.title}>
             {title}
