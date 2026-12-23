@@ -1,4 +1,4 @@
-import { createFamilyIndex } from '@/model';
+import { createFamilyIndex, DETAIL_KEYS } from '@/model';
 import { connectFamily } from './connections';
 import { createFamilyTree } from './family-tree';
 import type {
@@ -33,6 +33,19 @@ function overlaps(a: Rect, b: Rect): boolean {
     b.x + TOLERANCE < right(a) &&
     a.y + TOLERANCE < bottom(b) &&
     b.y + TOLERANCE < bottom(a)
+  );
+}
+
+/** Whether there is clear space of at least `gap` around both. */
+function areApart(a: Rect, b: Rect, gap: number): boolean {
+  return !overlaps(
+    {
+      x: a.x - gap,
+      y: a.y - gap,
+      width: a.width + 2 * gap,
+      height: a.height + 2 * gap,
+    },
+    b
   );
 }
 
@@ -167,12 +180,15 @@ export function findProblems(
   clusters.forEach((cluster, index) => {
     for (const other of clusters.slice(index + 1)) {
       check(
-        !overlaps(cluster.rect, other.rect),
-        `The clusters ${cluster.id} and ${other.id} overlap.`
+        areApart(cluster.rect, other.rect, layout.smallestNameSize),
+        `The clusters ${cluster.id} and ${other.id} are too close.`
       );
     }
     for (const { id, rect } of segments) {
-      check(!overlaps(cluster.rect, rect), `${id} crosses ${cluster.id}.`);
+      check(
+        areApart(cluster.rect, rect, layout.smallestNameSize),
+        `${id} is too close to ${cluster.id}.`
+      );
     }
     const { title } = cluster;
     const width = textMeasurer.width(title.text, title.style);
@@ -188,7 +204,7 @@ export function findProblems(
       check(
         isMember
           ? contains(cluster.rect, card.rect)
-          : !overlaps(cluster.rect, card.rect),
+          : areApart(cluster.rect, card.rect, layout.smallestNameSize),
         `${card.personId} is on the wrong side of ${cluster.id}.`
       );
       check(
@@ -425,7 +441,7 @@ export function createRandomMap(
   page: MapDocument['page'] = {
     paper: 'a3',
     orientation: 'landscape',
-    visibleDetails: ['nickname', 'job', 'workplace', 'location', 'birthday'],
+    visibleDetails: DETAIL_KEYS,
   }
 ): MapDocument {
   const random = createRandom(seed);

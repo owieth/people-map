@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DetailKey, Person } from '@/model';
+import { DETAIL_KEYS, type DetailKey, type Person } from '@/model';
 import { createCard, getInitials } from './card';
 import { createScale } from './scale';
 import { textMeasurer } from './text-measurer';
@@ -23,6 +23,7 @@ function draw(visibleDetails: readonly DetailKey[], changes?: Partial<Person>) {
       person: { ...person, ...changes },
       relationship: 'Aunt',
       isCenter: false,
+      otherGroups: ['Choir', 'Work'],
       visibleDetails: new Set(visibleDetails),
     },
     { scale: createScale(10), measurer: textMeasurer }
@@ -31,7 +32,7 @@ function draw(visibleDetails: readonly DetailKey[], changes?: Partial<Person>) {
 
 describe('createCard', () => {
   it('lists name, relationship and the visible details from top to bottom', () => {
-    const card = draw(['birthday', 'location', 'workplace', 'job', 'nickname']);
+    const card = draw(DETAIL_KEYS);
     expect(card.lines.map(({ role, text }) => `${role}: ${text}`)).toEqual([
       'name: Margaret Hale',
       'nickname: “Peggy”',
@@ -40,6 +41,7 @@ describe('createCard', () => {
       'workplace: Hill School',
       'location: Bath',
       'birthday: 29 February',
+      'groups: Also in Choir, Work',
     ]);
     const baselines = card.lines.map(({ baseline }) => baseline);
     expect(baselines).toEqual(baselines.toSorted((a, b) => a - b));

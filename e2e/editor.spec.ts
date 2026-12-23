@@ -75,10 +75,11 @@ test('a text field keeps its own undo', async ({ page }) => {
   await page.keyboard.type('!');
   await page.keyboard.press('ControlOrMeta+z');
   await expect(title(page)).toBeFocused();
-  await expect(title(page)).toHaveValue('Family');
+  // How much one native undo takes back differs between browsers.
+  await expect(title(page)).toHaveValue(/^(Family|Robin’s map)$/);
   // The app's own undo would offer a redo.
   await expect(redo(page)).toBeDisabled();
-  await undo(page).click();
+  while (await undo(page).isEnabled()) await undo(page).click();
   await expect(title(page)).toHaveValue('Robin’s map');
 });
 

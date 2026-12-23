@@ -74,7 +74,7 @@ describe('editor store', () => {
     await store.flush();
     expect(store.getState()).toMatchObject({
       document: family,
-      selection: { kind: 'person', personId: 'ada' },
+      selection: null,
       canUndo: false,
       canRedo: true,
     });

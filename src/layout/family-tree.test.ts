@@ -115,10 +115,10 @@ describe('createFamilyTree', () => {
       '',
     ]);
     expect(lines).toEqual([
+      'parent dashed gap: stepmother > center',
       'parent solid gap: father=mother > full center',
       'parent solid gap: mother=stepfather > half',
       'parent solid gap: stepmother > step',
-      'parent dashed gap: stepmother > center',
       'partner solid row: stepmother father > ',
       'partner dashed row: father mother > ',
       'partner solid row: mother stepfather > ',
@@ -262,6 +262,22 @@ describe('createFamilyTree', () => {
       )
     );
     expect(rows[1]).toBe('wife father mother');
+  });
+
+  it('joins birth and adopted children of a couple with one line', () => {
+    const { lines } = read(
+      buildMap(
+        add('partner'),
+        pair('center', 'partner'),
+        add('daughter'),
+        parent('center', 'daughter'),
+        parent('partner', 'daughter'),
+        add('son'),
+        parent('center', 'son', 'adoptive'),
+        parent('partner', 'son', 'adoptive')
+      )
+    );
+    expect(lines).toContain('parent solid gap: center=partner > daughter son');
   });
 
   it('draws no sibling line between half-siblings with a shared parent', () => {
