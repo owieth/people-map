@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import {
   type BrowserContext,
   type ConsoleMessage,
+  type Page,
   type Request,
   test as base,
 } from '@playwright/test';
@@ -44,7 +45,11 @@ export const test = base.extend<{
     await provide({ server: outsideProxy.url, bypass: 'localhost' });
   },
 
-  problems: async ({ context, page, baseURL, outsideProxy }, provide) => {
+  problems: async (
+    { context, page, baseURL, outsideProxy },
+    provide,
+    testInfo
+  ) => {
     const problems = outsideProxy.received;
     await watchContext(context, `${baseURL}/`, problem =>
       problems.push(problem)
@@ -61,6 +66,9 @@ export const test = base.extend<{
         problems.push(`Navigation: ${frame.url()}`);
     });
     await provide(problems);
+    // A blocked request can also show as a step that never ends.
+    if (testInfo.status !== testInfo.expectedStatus)
+      await testInfo.attach('problems', { body: problems.join('\n') });
   },
 });
 
@@ -84,9 +92,6 @@ async function watchContext(
     if (response.status() >= 400)
       report(`Status ${response.status()}: ${response.url()}`);
   });
-  context.on('serviceworker', worker =>
-    report(`Service worker: ${worker.url()}`)
-  );
   context.on('console', (message: ConsoleMessage) => {
     if (['error', 'warning'].includes(message.type()))
       report(`Console: ${message.text()}`);
@@ -102,14 +107,47 @@ async function watchContext(
     document.addEventListener('securitypolicyviolation', event =>
       send(`Policy ${event.effectiveDirective}: ${event.blockedURI}`)
     );
-    // The policy does not cover it, and it uses neither HTTP nor the proxy.
-    window.RTCPeerConnection = new Proxy(window.RTCPeerConnection, {
-      construct(target, [options]: [RTCConfiguration?]) {
-        send(`WebRTC: ${JSON.stringify(options)}`);
-        return new target(options);
-      },
-    });
+    // These use no HTTP that the proxy or the events above would show.
+    for (const name of [
+      'RTCPeerConnection',
+      'webkitRTCPeerConnection',
+      'SharedWorker',
+      'WebTransport',
+    ]) {
+      const original: unknown = Reflect.get(window, name);
+      if (typeof original !== 'function') continue;
+      const watched = new Proxy(original, {
+        construct(target, options: unknown[]) {
+          send(`${name}: ${JSON.stringify(options)}`);
+          return Reflect.construct(target, options) as object;
+        },
+      });
+      Reflect.set(window, name, watched);
+    }
+    // An empty page has none.
+    if ('serviceWorker' in navigator) {
+      const { serviceWorker } = navigator;
+      const register = serviceWorker.register.bind(serviceWorker);
+      serviceWorker.register = (url, options) => {
+        send(`Service worker: ${url}`);
+        return register(url, options);
+      };
+    }
+    // Hints such as `preconnect` and `dns-prefetch` need no request.
+    new MutationObserver(changes => {
+      for (const node of changes.flatMap(change => [...change.addedNodes])) {
+        const isLink = node instanceof HTMLLinkElement;
+        if (isLink && new URL(node.href).origin !== location.origin)
+          send(`Link ${node.rel}: ${node.href}`);
+      }
+    }).observe(document, { childList: true, subtree: true });
   });
+}
+
+/** Pages can send something as they close, which arrives a moment later. */
+export async function leave(page: Page): Promise<void> {
+  await page.goto('about:blank');
+  await page.waitForTimeout(500);
 }
 
 export { expect } from '@playwright/test';

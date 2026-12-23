@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { expect, test } from './traffic';
+import { expect, leave, test } from './traffic';
 
 // The recorder makes requests of its own.
 test.use({ trace: 'off' });
@@ -107,67 +107,174 @@ test('making, printing, exporting and importing a map sends nothing', async ({
     await page.getByRole('link', { name: 'All maps' }).click();
     await button(page, 'Open the sample map').click();
     await expect(photos(page)).toHaveCount(24);
-    // Pages can still send something when they close.
-    await page.goto('about:blank');
+    await leave(page);
   });
 
   expect(problems).toEqual([]);
 });
 
-/** Every way a page has to send something, each to an address with its name. */
-const CHANNELS: Readonly<Record<string, (url: string) => unknown>> = {
-  fetch: url => fetch(url).catch(() => undefined),
-  request: url => {
-    const request = new XMLHttpRequest();
-    request.open('POST', url);
-    request.send('names');
+interface Channel {
+  /** Sends something to an address with the name of the channel. */
+  readonly send: (url: string) => unknown;
+  /** The directive that stops it. Without one, the policy lets it through. */
+  readonly directive?: string;
+  /** What shows it without the policy, when that is not the address. */
+  readonly sign?: string;
+  /** Not every browser has it. */
+  readonly needs?: string;
+}
+
+const CHANNELS: Readonly<Record<string, Channel>> = {
+  fetch: {
+    send: url => void fetch(url).catch(() => undefined),
+    directive: 'connect-src',
   },
-  beacon: url => navigator.sendBeacon(url, 'names'),
-  events: url => new EventSource(url),
-  websocket: url => new WebSocket(url.replace('http', 'ws')),
-  webrtc: url =>
-    new RTCPeerConnection({
-      iceServers: [{ urls: `stun:${new URL(url).hostname}` }],
-    }),
-  image: url => {
-    new Image().src = url;
+  xhr: {
+    send: url => {
+      const request = new XMLHttpRequest();
+      request.open('POST', url);
+      request.send('names');
+    },
+    directive: 'connect-src',
   },
-  background: url => {
-    document.body.style.backgroundImage = `url(${url})`;
+  beacon: {
+    send: url => navigator.sendBeacon(url, 'names'),
+    directive: 'connect-src',
   },
-  font: url => new FontFace('Outside', `url(${url})`).load().catch(() => null),
-  stylesheet: url =>
-    document.head.append(
-      Object.assign(document.createElement('link'), {
-        rel: 'stylesheet',
-        href: url,
-      })
-    ),
-  script: url =>
-    document.head.append(
-      Object.assign(document.createElement('script'), { src: url })
-    ),
-  media: url => {
-    const audio = new Audio(url);
-    audio.preload = 'auto';
-    audio.load();
+  closing: {
+    send: url => {
+      window.addEventListener('pagehide', () =>
+        navigator.sendBeacon(url, 'names')
+      );
+    },
   },
-  frame: url =>
-    document.body.append(
-      Object.assign(document.createElement('iframe'), { src: url })
-    ),
-  worker: () => new Worker('/worker.js'),
-  form: url => {
-    const form = document.createElement('form');
-    Object.assign(form, { method: 'post', action: url });
-    document.body.append(form);
-    form.submit();
+  events: {
+    send: url => void new EventSource(url),
+    directive: 'connect-src',
   },
-  window: url => {
-    window.open(url);
+  websocket: {
+    send: url => void new WebSocket(url.replace('http', 'ws')),
+    directive: 'connect-src',
   },
-  navigation: url => {
-    location.href = url;
+  webtransport: {
+    send: url => {
+      const { ready, closed } = new WebTransport(url.replace('http', 'https'));
+      for (const promise of [ready, closed]) promise.catch(() => undefined);
+    },
+    directive: 'connect-src',
+    needs: 'WebTransport',
+  },
+  ping: {
+    send: url => {
+      const link = document.createElement('a');
+      Object.assign(link, { href: '#', ping: url });
+      document.body.append(link);
+      link.click();
+    },
+    directive: 'connect-src',
+  },
+  image: {
+    send: url => {
+      new Image().src = url;
+    },
+    directive: 'img-src',
+  },
+  background: {
+    send: url => {
+      document.body.style.backgroundImage = `url(${url})`;
+    },
+    directive: 'img-src',
+  },
+  font: {
+    send: url =>
+      void new FontFace('Outside', `url(${url})`).load().catch(() => null),
+    directive: 'font-src',
+  },
+  stylesheet: {
+    send: url => {
+      const link = document.createElement('link');
+      document.head.append(
+        Object.assign(link, { rel: 'stylesheet', href: url })
+      );
+    },
+    directive: 'style-src-elem',
+  },
+  script: {
+    send: url => {
+      const script = document.createElement('script');
+      document.head.append(Object.assign(script, { src: url }));
+    },
+    directive: 'script-src-elem',
+  },
+  media: {
+    send: url => {
+      const audio = new Audio(url);
+      audio.preload = 'auto';
+      audio.load();
+    },
+    directive: 'media-src',
+  },
+  frame: {
+    send: url => {
+      const frame = document.createElement('iframe');
+      document.body.append(Object.assign(frame, { src: url }));
+    },
+    directive: 'frame-src',
+  },
+  form: {
+    send: url => {
+      const form = document.createElement('form');
+      Object.assign(form, { method: 'post', action: url });
+      document.body.append(form);
+      form.submit();
+    },
+    directive: 'form-action',
+  },
+  worker: {
+    send: () => void new Worker(URL.createObjectURL(new Blob(['1']))),
+    directive: 'worker-src',
+    sign: 'Worker: blob:',
+  },
+  'shared worker': {
+    send: () => void new SharedWorker('/shared.js'),
+    directive: 'worker-src',
+    sign: 'SharedWorker: ["/shared.js"]',
+    needs: 'SharedWorker',
+  },
+  'service worker': {
+    send: () =>
+      void navigator.serviceWorker.register('/service.js').catch(() => null),
+    directive: 'worker-src',
+    sign: 'Service worker: /service.js',
+  },
+  webrtc: {
+    send: url => {
+      const { hostname } = new URL(url);
+      new RTCPeerConnection({ iceServers: [{ urls: `stun:${hostname}` }] });
+    },
+    needs: 'RTCPeerConnection',
+  },
+  preconnect: {
+    send: url => {
+      const link = document.createElement('link');
+      document.head.append(
+        Object.assign(link, { rel: 'preconnect', href: url })
+      );
+    },
+  },
+  dns: {
+    send: url => {
+      const link = document.createElement('link');
+      document.head.append(
+        Object.assign(link, { rel: 'dns-prefetch', href: url })
+      );
+    },
+  },
+  window: { send: url => void window.open(url) },
+  navigation: {
+    send: url => {
+      location.href = url;
+    },
   },
 };
 
@@ -175,20 +282,38 @@ for (const bypassCSP of [false, true]) {
   test.describe(bypassCSP ? 'without the policy' : 'with the policy', () => {
     test.use({ bypassCSP });
 
-    test('nothing a page sends goes unnoticed', async ({ page, problems }) => {
-      for (const [name, send] of Object.entries(CHANNELS)) {
-        // The last attempt may still be leading the page elsewhere.
-        await expect(() => page.goto('/')).toPass();
+    for (const [name, channel] of Object.entries(CHANNELS)) {
+      const { send, directive, sign, needs } = channel;
+      test(`notices: ${name}`, async ({ page, browserName, problems }) => {
+        test.skip(
+          name === 'closing' && !bypassCSP,
+          'The policy stops it, and a closed page reports nothing.'
+        );
+        test.skip(
+          name === 'worker' && bypassCSP && browserName === 'webkit',
+          'WebKit keeps this part of the policy.'
+        );
+        await page.goto('/');
         await expect(page.getByLabel('Who is in the middle?')).toBeVisible();
-        const before = problems.length;
+        const isMissing = await page.evaluate(
+          needs => needs !== undefined && !(needs in window),
+          needs
+        );
+        test.skip(isMissing, `This browser has no ${needs}.`);
+        expect(problems).toEqual([]);
+        // Leaving the page or a blocked call can throw.
         await page
           .evaluate(send, `http://${name}.example/`)
-          // Leaving the page or a blocked call.
           .catch(() => undefined);
-        await expect
-          .poll(() => problems.slice(before).join('\n'), { message: name })
-          .toContain(name);
-      }
-    });
+        if (name === 'closing') await leave(page);
+        const expected =
+          directive && !bypassCSP
+            ? `Policy ${directive}: `
+            : (sign ?? `${name}.example`);
+        const found = () =>
+          problems.filter(problem => !problem.startsWith('Console: '));
+        await expect.poll(() => found().join('\n')).toContain(expected);
+      });
+    }
   });
 }
