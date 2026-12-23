@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { crc32, deflateSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from './test';
@@ -147,8 +148,9 @@ test('a photo is stored upright and without its metadata', async ({ page }) => {
   const metadata = readMetadata(stored?.bytes ?? []);
   expect(metadata).toContain('JFIF');
   expect(metadata).not.toMatch(GPS_TAG);
-  expect(metadata).not.toContain('SecretCamera');
-  expect(metadata).not.toContain('2020:01:02');
+  const everything = Buffer.from(stored?.bytes ?? []).toString('latin1');
+  expect(everything).not.toContain('SecretCamera');
+  expect(everything).not.toContain('2020:01:02');
 });
 
 test('the crop follows the keyboard, the pointer and the zoom', async ({
@@ -213,6 +215,86 @@ test('several photos become people one by one', async ({ page }) => {
   await expect(card(page, 'Alex Example')).toBeHidden();
   await redo(page).click();
   await expect(card(page, 'Alex Example')).toBeVisible();
+});
+
+/** One bit per pixel, so 256 megapixels fit into a small file. */
+function hugePng(): TestFile {
+  const side = 16_000;
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    length.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(side, 0);
+  header.writeUInt32BE(side, 4);
+  header[8] = 1;
+  const content = Buffer.concat([
+    Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.alloc((side / 8 + 1) * side))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+  return file('huge.png', 'image/png', content.toString('latin1'));
+}
+
+test('a photo with too many pixels is refused', async ({ page }) => {
+  await paste(page, [hugePng()]);
+  await expect(page.getByRole('alert')).toContainText('250 megapixels', {
+    timeout: 20_000,
+  });
+});
+
+test('closing the dialog returns the focus', async ({ page }) => {
+  const title = page.getByLabel('Map title');
+  await title.focus();
+  await paste(page, [await photo()]);
+  await expect(page.getByLabel('Name')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  await expect(title).toBeFocused();
+
+  await map(page).focus();
+  await paste(page, [await photo()]);
+  await page.getByLabel('Name').fill('Alex Example');
+  await page.keyboard.press('Enter');
+  await expect(dialog(page)).toBeHidden();
+  await expect(map(page)).toBeFocused();
+});
+
+test('a photo that cannot be stored stays in the dialog', async ({ page }) => {
+  await page.evaluate(() => {
+    const { add } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.add = () => {
+      IDBObjectStore.prototype.add = add;
+      throw new DOMException('Full', 'QuotaExceededError');
+    };
+  });
+  await paste(page, [await photo()]);
+  await page.getByLabel('Name').fill('Alex Example');
+  await page.keyboard.press('Enter');
+  await expect(dialog(page).getByRole('alert')).toContainText('was not saved');
+  await expect(card(page, 'Alex Example')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add person' }).click();
+  await expect(dialog(page)).toBeHidden();
+  await expect(card(page, 'Alex Example')).toHaveCount(1);
+});
+
+test('leaving while a photo is being made still saves it', async ({ page }) => {
+  await page.evaluate(() => {
+    const { toBlob } = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.toBlob = function (...options) {
+      setTimeout(() => toBlob.apply(this, options), 500);
+    };
+  });
+  await paste(page, [await photo()]);
+  await page.getByLabel('Name').fill('Alex Example');
+  await page.keyboard.press('Enter');
+  await page.goBack();
+  await page.getByRole('link', { name: 'Robin’s map' }).click();
+  await expect(photoOn(page, 'Alex Example')).toHaveCount(1);
 });
 
 test('files that are no photos are explained', async ({ page }) => {
