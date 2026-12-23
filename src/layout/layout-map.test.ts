@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addParentLink,
+  addPartnerLink,
   addPerson,
   type MapDocument,
   parseMapDocument,
@@ -107,5 +108,42 @@ describe('layoutMap on a wide family', () => {
     expect(
       [...columns.values()].find(cards => cards.some(card => card === center))
     ).toHaveLength(1);
+  });
+});
+
+describe('layoutMap on an adopted child', () => {
+  it('draws one line from a couple when only one of them adopted', () => {
+    const document = buildMap(
+      map => addPerson(map, { id: 'mother', name: 'Ruth Hale' }),
+      map => addPerson(map, { id: 'father', name: 'Toby Hale' }),
+      map =>
+        addPartnerLink(map, {
+          id: 'couple',
+          personIds: ['mother', 'father'],
+          type: 'married',
+        }),
+      map =>
+        addParentLink(map, {
+          id: 'birth',
+          parentId: 'mother',
+          childId: 'center',
+          type: 'biological',
+        }),
+      map =>
+        addParentLink(map, {
+          id: 'adoption',
+          parentId: 'father',
+          childId: 'center',
+          type: 'adoptive',
+        })
+    );
+    const layout = draw(document);
+    expect(findProblems({ document }, layout)).toEqual([]);
+    expect(findWrongLines(document, layout)).toEqual([]);
+    expect(
+      layout.connectors
+        .filter(({ kind }) => kind !== 'partner')
+        .map(({ linkIds }) => linkIds.toSorted())
+    ).toEqual([['adoption', 'birth']]);
   });
 });

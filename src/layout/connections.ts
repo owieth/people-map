@@ -104,10 +104,22 @@ function connectParents(
     for (const { person: child } of children) {
       const byKind = new Map<string, PersonId[]>();
       const links = new Map<string, LinkId[]>();
-      for (const { person: parent, link } of family.parentsOf(child.id)) {
-        if (!parentIndex.has(parent.id)) continue;
-        addTo(byKind, PARENT_KIND[link.type], parent.id);
-        addTo(links, PARENT_KIND[link.type], link.id);
+      const known = family
+        .parentsOf(child.id)
+        .filter(({ person }) => parentIndex.has(person.id));
+      const solid = known
+        .filter(({ link }) => link.type !== 'step')
+        .map(({ person }) => person.id)
+        .sort((a, b) => (parentIndex.get(a) ?? 0) - (parentIndex.get(b) ?? 0));
+      // A birth parent and a partner who adopted the child are one couple.
+      const isOneCouple = solid.length === 2 && couples.has(solid.join(' '));
+      for (const { person: parent, link } of known) {
+        const kind =
+          isOneCouple && link.type !== 'step'
+            ? 'couple'
+            : PARENT_KIND[link.type];
+        addTo(byKind, kind, parent.id);
+        addTo(links, kind, link.id);
       }
       for (const [kind, parents] of byKind) {
         const sorted = parents.toSorted(
