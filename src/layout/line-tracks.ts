@@ -42,18 +42,13 @@ export function assignTracks(
 
   const order: GapLine[] = [];
   for (const line of bent) {
-    let best = { crossings: Infinity, position: 0 };
-    for (let position = 0; position <= order.length; position += 1) {
-      const crossings = order.reduce(
-        (sum, other, index) =>
-          sum +
-          (index < position
-            ? countCrossings(other, line)
-            : countCrossings(line, other)),
-        0
-      );
-      if (crossings < best.crossings) best = { crossings, position };
-    }
+    // Compared with the top position, moving down past one line at a time.
+    let crossings = 0;
+    let best = { crossings, position: 0 };
+    order.forEach((other, index) => {
+      crossings += countCrossings(other, line) - countCrossings(line, other);
+      if (crossings < best.crossings) best = { crossings, position: index + 1 };
+    });
     order.splice(best.position, 0, line);
   }
 

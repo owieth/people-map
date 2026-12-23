@@ -158,7 +158,7 @@ function keepApart(pins: readonly Pin[], scale: Scale): void {
     );
     const wanted = scale.lineSpacing * 0.7;
     // On a crowded edge, lines may come closer to each other than usual.
-    const free = [wanted, wanted / 2, wanted / 3]
+    const free = [wanted, wanted / 2, wanted / 3, wanted / 6]
       .map(distance => findFreePlace(pin, others, distance))
       .find(x => x !== undefined);
     if (free !== undefined) pin.x = free;
