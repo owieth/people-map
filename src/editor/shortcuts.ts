@@ -23,10 +23,14 @@ export function readShortcut(
   return null;
 }
 
+/** On a dialog that edits the map itself, such as a bottom sheet with details. */
+export const ALLOW_UNDO = { 'data-allow-undo': '' };
+
 /** Text fields keep their own undo, and nothing changes behind a dialog. */
 function handlesUndoItself(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
-  if (target.closest(DIALOG)) return true;
+  const dialog = target.closest(DIALOG);
+  if (dialog && !dialog.matches('[data-allow-undo]')) return true;
   return target.matches(OWN_UNDO) && !target.matches(INPUTS_WITHOUT_TEXT);
 }
 

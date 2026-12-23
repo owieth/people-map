@@ -61,10 +61,11 @@ A pure function of document, labels, page, visible details and text measurer. No
 One store per open map (`editor-store.ts`). Read it with `useEditorState(state => state.document)`, act through `useEditorStore()`.
 
 - **Edits:** `edit(map => …)` applies any number of model operations as one undo step and saves. A broken rule comes back as a `ModelError`, and the map stays as it was.
-- **Typing:** pass `{ field: 'person:<id>:job' }` with each change and call `endField` on blur; it becomes one undo step.
-- **Photos:** `addPhoto(blob)` stores the finished photo and resolves with the `photoId` to set in an edit. `photoUrls` holds the image URLs.
-- **Selection:** `selectPerson` and `selectedPersonId`; not undoable.
-- **Shortcuts** leave text fields and anything inside a dialog alone.
+- **Typing:** pass `{ field: 'person:<id>:job' }` with each change; it becomes one undo step. On blur call `endField`, or `revertField` when the text is invalid.
+- **Photos:** everything that takes files calls `requestPhoto`, which opens the crop dialog. `addPhoto(blob, change)` stores the result and makes the edit that uses it. `photoUrls` holds the image URLs.
+- **Selection:** `select` a person or the list of groups; not undoable.
+- **Shortcuts** leave text fields and dialogs alone, except a dialog marked with `ALLOW_UNDO`.
+- **Leaving** saves and closes the map. If saving fails, the store stays in memory until the map is opened again (`editor-sessions.ts`).
 - **Slots**, one folder per issue: `add-people` (#12) on top of the map, `details` (#13) next to it, `photos` (#14) for the crop dialog. `map-canvas.tsx` holds the map.
 
 ## File structure
