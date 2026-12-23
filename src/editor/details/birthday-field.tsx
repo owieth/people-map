@@ -61,6 +61,10 @@ export function BirthdayField({
 
   return (
     <fieldset
+      // Safari may not focus a list on a click, and then there is no blur either.
+      onChange={({ target }) => {
+        if (target instanceof HTMLElement) target.focus();
+      }}
       onBlur={leave}
       aria-describedby={problem === undefined ? undefined : problemId}
     >
