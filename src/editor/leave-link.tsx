@@ -40,7 +40,7 @@ export function LeaveLink({ onLeave }: { readonly onLeave: () => void }) {
         className="inline-flex h-11 shrink-0 items-center gap-2 rounded-md px-3 text-ink-muted hover:bg-line/40 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         <ArrowLeft aria-hidden className="size-5" />
-        <span className="max-sm:sr-only">All maps</span>
+        <span className="compact:sr-only">All maps</span>
       </Link>
       <ConfirmDialog
         open={isAsking}

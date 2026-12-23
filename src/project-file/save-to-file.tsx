@@ -117,7 +117,7 @@ export function SaveToFile({
                 <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-accent xl:hidden" />
               )}
             </span>
-            <span className="max-sm:sr-only">Save to file</span>
+            <span className="compact:sr-only">Save to file</span>
           </Button>
         }
         title="Save this map to a file"
