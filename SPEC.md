@@ -13,7 +13,7 @@ A website that runs locally and draws a printable one-page map of the people aro
 - **Static export.** Client-side only: no API routes, server actions or environment variables. The editor loads in the browser only.
 - **No dynamic map route.** A static export cannot know local map ids, so the open map is a query parameter (`/?map=<id>`), never `/maps/[id]`.
 - **Port 3777, always.** Browser storage belongs to the exact address `http://localhost:3777`. A taken port is an error, never a reason to move.
-- **Nothing leaves the browser.** No third-party requests; fonts are self-hosted; Next.js telemetry is off. A content security policy enforces it (`src/content-security-policy.mjs`): a new kind of source, such as a worker or a frame, has to be added there.
+- **Nothing leaves the browser.** No third-party requests; fonts are self-hosted; Next.js telemetry is off. A content security policy blocks loads and connections to other addresses (`src/content-security-policy.mjs`): a new kind of source, such as a worker or a frame, has to be added there.
 - **App name** lives only in `src/config.ts`.
 - **Project file** is one JSON file with photos as base64. No zip dependency.
 

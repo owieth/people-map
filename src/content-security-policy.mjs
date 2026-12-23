@@ -1,6 +1,7 @@
 /**
- * Lets the page load only its own files, so no data can leave the browser even if
- * a bug or a hostile map tries. Without a server to send headers, the policy is a
+ * Lets the page load, connect and post only to its own address. It cannot stop
+ * everything, such as a link or `location` leading elsewhere, so the checks on
+ * imported files still matter. Without a server to send headers, the policy is a
  * `<meta>` element: `scripts/add-content-security-policy.mjs` puts it in the
  * static export, and the root layout adds the looser one for `next dev`.
  *
@@ -17,6 +18,8 @@ export function contentSecurityPolicy(scriptSources) {
     // The PNG export embeds its fonts.
     'font-src': ["'self'", 'data:'],
     'connect-src': ["'self'"],
+    // Without this, workers follow `script-src`, and they do not inherit the policy.
+    'worker-src': ["'none'"],
     'base-uri': ["'none'"],
     'form-action': ["'none'"],
   })
