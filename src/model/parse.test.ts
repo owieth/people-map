@@ -12,10 +12,11 @@ import {
   removeGroup,
   removeMembership,
   removePerson,
+  SCHEMA_VERSION,
   setPrimaryGroup,
   updatePerson,
 } from '.';
-import { migrateDocument } from './migrate';
+import { migrateDocument, MIGRATIONS } from './migrate';
 import { applySteps, buildMap, deepFreeze } from './testing';
 
 const valid = buildMap(
@@ -135,6 +136,20 @@ describe('parseMapDocument', () => {
       { memberships: [{ personId: 'b', groupId: 'g', primary: false }] },
     ],
     [
+      'two primary groups',
+      {
+        groups: [
+          ...valid.groups,
+          { id: 'g2', name: 'Two', type: 'other', order: 1 },
+        ],
+        memberships: [
+          { personId: 'b', groupId: 'g', primary: true },
+          { personId: 'b', groupId: 'g2', primary: true },
+        ],
+      },
+    ],
+    ['a revision that cannot grow', { revision: Number.MAX_SAFE_INTEGER }],
+    [
       'an unknown group',
       { memberships: [{ personId: 'b', groupId: 'x', primary: true }] },
     ],
@@ -180,6 +195,21 @@ describe('migrateDocument', () => {
       ok: true,
       document: { schemaVersion: 3, steps: ['one', 'two'] },
     });
+  });
+
+  it('reports damaged data a migration cannot handle', () => {
+    const count = (doc: { people?: unknown }) => ({
+      count: (doc.people as unknown[]).length,
+    });
+    expect(
+      migrateDocument({ schemaVersion: 1, people: null }, { 1: count }, 2)
+    ).toEqual({ ok: false, code: 'invalid' });
+  });
+
+  it('has a migration from every older version', () => {
+    for (let version = 1; version < SCHEMA_VERSION; version += 1) {
+      expect(MIGRATIONS[version]).toBeTypeOf('function');
+    }
   });
 
   it('starts in the middle for a newer document', () => {

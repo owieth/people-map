@@ -7,4 +7,5 @@ export const LIMITS = {
   shortText: 200,
   note: 5000,
   order: 1_000_000,
+  revision: 1_000_000_000,
 } as const;

@@ -6,6 +6,7 @@ import {
   addPartnerLink,
   addPerson,
   addSiblingLink,
+  compareByOrder,
   createMapDocument,
   LIMITS,
   type MapDocument,
@@ -25,6 +26,7 @@ import {
   updateParentLink,
   updatePartnerLink,
   updatePerson,
+  withRevision,
 } from '.';
 import { applySteps, buildMap } from './testing';
 
@@ -99,7 +101,50 @@ describe('maps', () => {
   });
 });
 
+describe('revision', () => {
+  it('changes only through withRevision', () => {
+    const doc = withRevision(buildMap(), 5);
+    expect(renameMap(doc, 'Other').revision).toBe(5);
+    expectError(() => withRevision(doc, -1), 'invalid-value');
+    expectError(
+      () => withRevision(doc, Number.MAX_SAFE_INTEGER),
+      'invalid-value'
+    );
+  });
+});
+
 describe('people', () => {
+  it('treats text that shows nothing as empty', () => {
+    const doc = buildMap(person('a'));
+    const cleared = updatePerson(doc, 'a', {
+      customLabel: '  ',
+      job: '\u200b',
+    });
+    expect(cleared).toEqual(doc);
+    expectError(
+      () => updatePerson(doc, 'a', { name: '\u200b' }),
+      'invalid-value'
+    );
+  });
+
+  it('still adds people last when an imported order is at the limit', () => {
+    const doc = buildMap(person('a'), person('b'));
+    const atLimit = {
+      ...doc,
+      people: doc.people.map(entry =>
+        entry.id === 'a' ? { ...entry, order: LIMITS.order } : entry
+      ),
+    };
+    const added = applySteps(atLimit, person('c'), person('0-last'));
+    expect(added.people.toSorted(compareByOrder).map(({ id }) => id)).toEqual([
+      'center',
+      'b',
+      'a',
+      'c',
+      '0-last',
+    ]);
+  });
+
   it('needs only a name and keeps the order of adding', () => {
     const doc = buildMap(person('a'), person('b'));
     expect(doc.people.map(({ id, order }) => [id, order])).toEqual([

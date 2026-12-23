@@ -1,5 +1,10 @@
 import { assertRules } from '../rules';
-import { mapDocumentSchema, pageSettingsSchema, titleSchema } from '../schema';
+import {
+  mapDocumentSchema,
+  pageSettingsSchema,
+  revisionSchema,
+  titleSchema,
+} from '../schema';
 import {
   type MapDocument,
   type MapId,
@@ -56,4 +61,12 @@ export function updatePageSettings(
     ...document,
     page: validate(pageSettingsSchema, { ...document.page, ...changes }),
   };
+}
+
+/** For storage after a save, and for undo, which restores older documents. */
+export function withRevision(
+  document: MapDocument,
+  revision: number
+): MapDocument {
+  return { ...document, revision: validate(revisionSchema, revision) };
 }

@@ -41,15 +41,21 @@ function cleanLine(text: string): string {
   return cleanNote(text).replace(/[\n\t\u2028\u2029]+/g, ' ');
 }
 
+// Spaces and invisible characters alone would show as nothing.
+function isVisible(text: string): boolean {
+  return /[^\s\p{Default_Ignorable_Code_Point}]/u.test(text);
+}
+
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/, 'Invalid id');
 const line = z.string().overwrite(cleanLine).max(LIMITS.shortText, 'Too long');
-const requiredLine = line.refine(text => text.trim() !== '', 'Required');
+const requiredLine = line.refine(isVisible, 'Required');
 const note = z.string().overwrite(cleanNote).max(LIMITS.note, 'Too long');
 const order = z.int().min(0).max(LIMITS.order);
 
 function dropEmptyFields<T extends object>(value: T): T {
   const entries = Object.entries(value).filter(
-    ([, field]) => field !== undefined && field !== ''
+    ([, field]) =>
+      field !== undefined && (typeof field !== 'string' || isVisible(field))
   );
   return Object.fromEntries(entries) as T;
 }
@@ -119,12 +125,17 @@ export const pageSettingsSchema: Schema<PageSettings> = z.object({
 
 export const titleSchema: Schema<string> = requiredLine;
 
+export const revisionSchema: Schema<number> = z
+  .int()
+  .min(0)
+  .max(LIMITS.revision);
+
 export const mapDocumentSchema: Schema<MapDocument> = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   id,
   title: titleSchema,
   centerPersonId: id,
-  revision: z.int().min(0),
+  revision: revisionSchema,
   page: pageSettingsSchema,
   people: z.array(personSchema).max(LIMITS.people),
   parentLinks: z.array(parentLinkSchema).max(LIMITS.links),

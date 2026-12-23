@@ -84,7 +84,10 @@ export interface PartnerLink {
   readonly type: PartnerLinkType;
 }
 
-/** Joins siblings whose shared parents are not on the map. */
+/**
+ * Joins siblings whose shared parents are not on the map. Read siblings through
+ * `FamilyIndex.siblingsOf`, which also covers shared parents.
+ */
 export interface SiblingLink {
   readonly id: LinkId;
   readonly personIds: readonly [PersonId, PersonId];
@@ -116,7 +119,11 @@ export interface MapDocument {
   readonly id: MapId;
   readonly title: string;
   readonly centerPersonId: PersonId;
-  /** Raised by storage on each save. Operations never change it. */
+  /**
+   * Raised by storage on each save; an import starts again at 0. Operations never
+   * change it, so undo must put the last saved revision on the restored document
+   * with `withRevision`.
+   */
   readonly revision: number;
   readonly page: PageSettings;
   readonly people: readonly Person[];

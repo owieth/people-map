@@ -1,5 +1,5 @@
 import { ModelError } from '../errors';
-import { compareByOrder, nextOrder } from '../order';
+import { appendOrdered, compareByOrder } from '../order';
 import { assertRules } from '../rules';
 import { groupSchema } from '../schema';
 import type { Group, GroupId, MapDocument, PersonId } from '../types';
@@ -40,11 +40,12 @@ export function withPrimaryGroups(document: MapDocument): MapDocument {
 }
 
 export function addGroup(document: MapDocument, group: NewGroup): MapDocument {
-  const added = validate(groupSchema, {
-    ...group,
-    order: nextOrder(document.groups),
+  return assertRules({
+    ...document,
+    groups: appendOrdered(document.groups, order =>
+      validate(groupSchema, { ...group, order })
+    ),
   });
-  return assertRules({ ...document, groups: [...document.groups, added] });
 }
 
 export function updateGroup(

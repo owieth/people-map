@@ -1,5 +1,5 @@
 import { ModelError } from '../errors';
-import { nextOrder } from '../order';
+import { appendOrdered } from '../order';
 import { assertRules } from '../rules';
 import { personSchema } from '../schema';
 import type { MapDocument, Person, PersonId } from '../types';
@@ -14,11 +14,12 @@ export function addPerson(
   document: MapDocument,
   person: NewPerson
 ): MapDocument {
-  const added = validate(personSchema, {
-    ...person,
-    order: nextOrder(document.people),
+  return assertRules({
+    ...document,
+    people: appendOrdered(document.people, order =>
+      validate(personSchema, { ...person, order })
+    ),
   });
-  return assertRules({ ...document, people: [...document.people, added] });
 }
 
 export function updatePerson(

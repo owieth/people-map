@@ -12,7 +12,19 @@ export function compareByOrder(a: Ordered, b: Ordered): number {
   return a.id < b.id ? -1 : 1;
 }
 
-export function nextOrder(items: readonly Ordered[]): number {
+/** Gives the new item the last place, renumbering first if the orders ran out. */
+export function appendOrdered<T extends Ordered>(
+  items: readonly T[],
+  create: (order: number) => T
+): readonly T[] {
   const highest = items.reduce((max, item) => Math.max(max, item.order), -1);
-  return Math.min(highest + 1, LIMITS.order);
+  if (highest < LIMITS.order) return [...items, create(highest + 1)];
+  const rank = new Map(
+    items.toSorted(compareByOrder).map((item, index) => [item.id, index])
+  );
+  const renumbered = items.map(item => ({
+    ...item,
+    order: rank.get(item.id) ?? item.order,
+  }));
+  return [...renumbered, create(items.length)];
 }

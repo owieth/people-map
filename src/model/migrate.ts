@@ -10,7 +10,10 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {};
 
 export type MigrationResult =
   | { readonly ok: true; readonly document: RawDocument }
-  | { readonly ok: false; readonly code: 'not-a-map' | 'newer-version' };
+  | {
+      readonly ok: false;
+      readonly code: 'not-a-map' | 'newer-version' | 'invalid';
+    };
 
 function isRecord(value: unknown): value is RawDocument {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -37,7 +40,12 @@ export function migrateDocument(
     const migrate = migrations[from];
     if (!migrate)
       throw new Error(`There is no migration from schema version ${from}.`);
-    document = { ...migrate(document), schemaVersion: from + 1 };
+    try {
+      document = { ...migrate(document), schemaVersion: from + 1 };
+    } catch {
+      // Migrations read unvalidated data, so a damaged document can break them.
+      return { ok: false, code: 'invalid' };
+    }
   }
   return { ok: true, document };
 }
