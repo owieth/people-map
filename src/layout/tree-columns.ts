@@ -1,0 +1,292 @@
+import type { PersonId } from '@/model';
+import type { Connection } from './connections';
+import type { FamilyTree } from './family-tree';
+import type { Scale } from './scale';
+
+/** One card, or a stack of cards along a line on their left. */
+export interface Column {
+  readonly personIds: readonly PersonId[];
+  readonly branch: string;
+  readonly width: number;
+  /** Room for the line of a stack, left of its cards. */
+  readonly inset: number;
+}
+
+export function isStack(column: Column): boolean {
+  return column.personIds.length > 1;
+}
+
+export interface PlacedColumn extends Column {
+  /** Left edge, including the inset. */
+  readonly x: number;
+}
+
+interface ColumnOptions {
+  readonly tree: FamilyTree;
+  readonly connections: readonly Connection[];
+  readonly widthOf: (id: PersonId) => number;
+  readonly scale: Scale;
+  /** The most cards on top of each other. */
+  readonly stackSize: number;
+}
+
+/** The only line of someone who is just a child or sibling; others never stack. */
+function findStackKeys(
+  connections: readonly Connection[]
+): ReadonlyMap<PersonId, string> {
+  const keys = new Map<PersonId, string | null>();
+  for (const { id, sources, targets, kind } of connections) {
+    for (const source of sources.flat()) keys.set(source, null);
+    for (const target of targets) {
+      const isOnlyLine = kind !== 'partner' && !keys.has(target);
+      keys.set(target, isOnlyLine ? id : null);
+    }
+  }
+  return new Map(
+    [...keys].flatMap(([person, key]) => (key === null ? [] : [[person, key]]))
+  );
+}
+
+function splitEvenly<T>(items: readonly T[], size: number): readonly T[][] {
+  const count = Math.ceil(items.length / size);
+  return Array.from({ length: count }, (_, index) =>
+    items.slice(
+      Math.ceil((index * items.length) / count),
+      Math.ceil(((index + 1) * items.length) / count)
+    )
+  );
+}
+
+export function createColumns({
+  tree,
+  connections,
+  widthOf,
+  scale,
+  stackSize,
+}: ColumnOptions): readonly (readonly Column[])[] {
+  const stackKeys = findStackKeys(connections);
+  return tree.rows.map(row => {
+    const runs: { key: string | undefined; branch: string; ids: PersonId[] }[] =
+      [];
+    for (const { person, branch } of row) {
+      const key = stackKeys.get(person.id);
+      const last = runs.at(-1);
+      if (last && key !== undefined && last.key === key) {
+        last.ids.push(person.id);
+      } else {
+        runs.push({ key, branch, ids: [person.id] });
+      }
+    }
+    return runs.flatMap(({ ids, branch }) =>
+      splitEvenly(ids, stackSize).map((personIds): Column => {
+        const inset = personIds.length > 1 ? scale.cardGap * 0.7 : 0;
+        const width = Math.max(...personIds.map(widthOf)) + inset;
+        return { personIds, branch, width, inset };
+      })
+    );
+  });
+}
+
+/**
+ * The positions closest to the wanted ones that keep every column at least its
+ * offset apart from the one before (isotonic regression).
+ */
+function separate(
+  wanted: readonly number[],
+  offsets: readonly number[]
+): readonly number[] {
+  const blocks: { sum: number; count: number }[] = [];
+  wanted.forEach((value, index) => {
+    let block = { sum: value - (offsets[index] ?? 0), count: 1 };
+    for (
+      let last = blocks.at(-1);
+      last && last.sum / last.count > block.sum / block.count;
+      last = blocks.at(-1)
+    ) {
+      block = { sum: last.sum + block.sum, count: last.count + block.count };
+      blocks.pop();
+    }
+    blocks.push(block);
+  });
+  return blocks
+    .flatMap(({ sum, count }) => Array<number>(count).fill(sum / count))
+    .map((value, index) => value + (offsets[index] ?? 0));
+}
+
+/** Neighbouring columns that move together. */
+interface Block {
+  readonly columns: readonly Column[];
+  /** Left edges, measured from the left edge of the block. */
+  readonly offsets: readonly number[];
+  readonly width: number;
+  x: number;
+}
+
+interface Place {
+  readonly block: Block;
+  readonly column: Column;
+  readonly offset: number;
+}
+
+const SWEEPS = 60;
+const PACKING_WEIGHT = 0.1;
+
+/**
+ * Only branches, and partners who both have parents above them, may drift apart.
+ * Everyone else keeps the same distance, which looks calmer than perfect centring.
+ */
+function createBlocks(
+  rows: readonly (readonly Column[])[],
+  connections: readonly Connection[],
+  scale: Scale
+): readonly (readonly Block[])[] {
+  const hasParents = new Set(
+    connections
+      .filter(({ kind }) => kind === 'parent')
+      .flatMap(({ targets }) => targets)
+  );
+  const couples = new Set(
+    connections
+      .filter(({ route }) => route === 'row')
+      .map(({ sources }) => sources.flat().join(' '))
+  );
+  const canPart = (left: Column, right: Column) => {
+    if (left.branch !== right.branch) return true;
+    const people = [...left.personIds, ...right.personIds];
+    return (
+      couples.has(people.join(' ')) && people.every(id => hasParents.has(id))
+    );
+  };
+  return rows.map(columns => {
+    const groups: Column[][] = [];
+    columns.forEach((column, index) => {
+      const previous = columns[index - 1];
+      const group = groups.at(-1);
+      if (previous && group && !canPart(previous, column)) group.push(column);
+      else groups.push([column]);
+    });
+    return groups.map(group => {
+      let width = 0;
+      const offsets = group.map((column, index) => {
+        const offset = width + (index > 0 ? scale.cardGap : 0);
+        width = offset + column.width;
+        return offset;
+      });
+      return { columns: group, offsets, width, x: 0 };
+    });
+  });
+}
+
+/** Where every block of a row starts when they stand as close as allowed. */
+function packBlocks(blocks: readonly Block[], scale: Scale): readonly number[] {
+  let x = 0;
+  return blocks.map((block, index) => {
+    const previous = blocks[index - 1];
+    if (previous) {
+      const isSameBranch =
+        previous.columns.at(-1)?.branch === block.columns[0]?.branch;
+      x += previous.width + (isSameBranch ? scale.cardGap : scale.blockGap);
+    }
+    return x;
+  });
+}
+
+function middle(values: readonly number[]): number {
+  return (Math.min(...values) + Math.max(...values)) / 2;
+}
+
+/** Centres parents over their children while keeping every row close together. */
+export function placeColumns(
+  rows: readonly (readonly Column[])[],
+  connections: readonly Connection[],
+  scale: Scale
+): readonly (readonly PlacedColumn[])[] {
+  const blockRows = createBlocks(rows, connections, scale);
+  const packed = blockRows.map(blocks => packBlocks(blocks, scale));
+  blockRows.forEach((blocks, row) => {
+    const starts = packed[row] ?? [];
+    const width = (starts.at(-1) ?? 0) + (blocks.at(-1)?.width ?? 0);
+    blocks.forEach((block, index) => {
+      block.x = (starts[index] ?? 0) - width / 2;
+    });
+  });
+
+  const places = new Map<PersonId, Place>(
+    blockRows.flat().flatMap(block =>
+      block.columns.flatMap((column, index) => {
+        const place = { block, column, offset: block.offsets[index] ?? 0 };
+        return column.personIds.map(id => [id, place] as const);
+      })
+    )
+  );
+  const leftOf = ({ block, offset }: Place) => block.x + offset;
+  const rightOf = (place: Place) => leftOf(place) + place.column.width;
+  const centerOf = (place: Place) => (leftOf(place) + rightOf(place)) / 2;
+
+  const joints = connections
+    .filter(({ kind }) => kind === 'parent')
+    .map(({ sources, targets }) => {
+      const upper = sources.map(source =>
+        source.flatMap(id => places.get(id) ?? [])
+      );
+      const lower = targets.flatMap(id => places.get(id) ?? []);
+      return {
+        upper: new Set(upper.flat().map(({ block }) => block)),
+        lower: new Set(lower.map(({ block }) => block)),
+        /** How far the children are to the right of their parents. */
+        distance: () =>
+          middle(lower.map(centerOf)) -
+          middle(
+            upper.flatMap(([first, second]) => {
+              if (!first) return [];
+              return second
+                ? [(rightOf(first) + leftOf(second)) / 2]
+                : [centerOf(first)];
+            })
+          ),
+      };
+    });
+
+  function settle(blocks: readonly Block[], starts: readonly number[]): void {
+    const wanted = blocks.map((block, index) => {
+      let sum = 0;
+      let weight = 0;
+      for (const { upper, lower, distance } of joints) {
+        if (!upper.has(block) && !lower.has(block)) continue;
+        sum += upper.has(block) ? distance() : -distance();
+        weight += 1;
+      }
+      for (const neighbour of [index - 1, index + 1]) {
+        const other = blocks[neighbour];
+        if (!other) continue;
+        const gap = (starts[index] ?? 0) - (starts[neighbour] ?? 0);
+        sum += PACKING_WEIGHT * (other.x + gap - block.x);
+        weight += PACKING_WEIGHT;
+      }
+      return weight === 0 ? block.x : block.x + sum / weight;
+    });
+    separate(wanted, starts).forEach((x, index) => {
+      const block = blocks[index];
+      if (block) block.x = x;
+    });
+  }
+
+  const downwards = blockRows.map((blocks, row) => ({
+    blocks,
+    starts: packed[row] ?? [],
+  }));
+  const upwards = downwards.toReversed();
+  for (let sweep = 0; sweep < SWEEPS; sweep += 1) {
+    for (const { blocks, starts } of upwards) settle(blocks, starts);
+    for (const { blocks, starts } of downwards) settle(blocks, starts);
+  }
+
+  return blockRows.map(blocks =>
+    blocks.flatMap(({ columns, offsets, x }) =>
+      columns.map((column, index) => ({
+        ...column,
+        x: x + (offsets[index] ?? 0),
+      }))
+    )
+  );
+}
